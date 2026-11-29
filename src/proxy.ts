@@ -189,7 +189,11 @@ export async function proxy(request: NextRequest) {
 
   // -- 3. VÉRIFICATION DES ROUTES PROTÉGÉES ---------------------------------
   // Exclure les pages publiques de l'espace agence
-  if (pathname.startsWith('/agence/login') || pathname.startsWith('/agence/rejoindre')) {
+  if (
+    pathname.startsWith('/agence/login') ||
+    pathname.startsWith('/agence/rejoindre') ||
+    pathname.startsWith('/agence/recuperation')
+  ) {
     return applySecurityHeaders(NextResponse.next(), pathname);
   }
 
