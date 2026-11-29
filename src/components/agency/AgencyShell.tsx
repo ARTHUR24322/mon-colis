@@ -132,6 +132,18 @@ export default function AgencyShell({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (user) {
+      // Vérifier si le dossier d'onboarding est complété (sinon redirection obligatoire)
+      if (!pathname?.startsWith('/agence/onboarding')) {
+        fetch('/api/agence/onboarding')
+          .then(r => (r.ok ? r.json() : null))
+          .then(json => {
+            if (json && !json.migrationMissing && json.onboardingCompleted === false) {
+              router.replace('/agence/onboarding');
+            }
+          })
+          .catch(() => {});
+      }
+
       fetchAgencyNotifications();
       fetchNavBadges();
       const interval = setInterval(() => {
@@ -140,7 +152,7 @@ export default function AgencyShell({ children }: { children: React.ReactNode })
       }, 25000);
       return () => clearInterval(interval);
     }
-  }, [user]);
+  }, [user, pathname, router]);
 
   // Clock in Kinshasa timezone (UTC+1)
   const [timeStr, setTimeStr] = useState('');

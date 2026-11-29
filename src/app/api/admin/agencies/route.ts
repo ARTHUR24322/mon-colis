@@ -14,6 +14,69 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const statusParam = searchParams.get('status') as AgencyStatus | null;
 
+    // Charger depuis Supabase avec les détails d'onboarding, ordonnés proprement
+    let { data: dbAgencies, error: dbErr } = await supabaseAdmin
+      .from('agencies')
+      .select(`
+        id, status, phone, address, coverage_zones, fleet_size, manager_name,
+        billing_type, billing_value, created_at,
+        onboarding_completed, onboarding_step, onboarding_data, onboarding_completed_at,
+        commercial_name, legal_name, rccm_number, logo_url,
+        profile:profiles!id(name, email, phone)
+      `);
+
+    if (dbErr && dbErr.message?.includes('onboarding_')) {
+      // Fallback si migration SQL pas encore appliquée
+      const agencies = await dataService.getAgencies(statusParam || undefined);
+      return NextResponse.json({ success: true, agencies, migrationMissing: true });
+    }
+
+    if (!dbErr && Array.isArray(dbAgencies)) {
+      const rankStatus = (ag: { status?: string; onboarding_completed?: boolean }) => {
+        const st = String(ag.status || '').toUpperCase();
+        if (st === 'PENDING') return 0;
+        if (st === 'APPROVED' && ag.onboarding_completed) return 1;
+        if (st === 'APPROVED' && !ag.onboarding_completed) return 2;
+        if (st === 'SUSPENDED') return 3;
+        return 4;
+      };
+
+      const formatted = dbAgencies
+        .filter((ag) => !statusParam || String(ag.status).toUpperCase() === statusParam.toUpperCase())
+        .sort((a, b) => {
+          const rDiff = rankStatus(a) - rankStatus(b);
+          if (rDiff !== 0) return rDiff;
+          const pA = Array.isArray(a.profile) ? a.profile[0] : a.profile;
+          const pB = Array.isArray(b.profile) ? b.profile[0] : b.profile;
+          return String(pA?.name || '').localeCompare(String(pB?.name || ''), 'fr');
+        })
+        .map((ag) => {
+          const profile = Array.isArray(ag.profile) ? ag.profile[0] : ag.profile;
+          return {
+            id: ag.id,
+            name: ag.commercial_name || profile?.name || 'Agence',
+            email: profile?.email || '',
+            phone: ag.phone || profile?.phone || '',
+            address: ag.address || '',
+            status: ag.status,
+            coverageZones: ag.coverage_zones || [],
+            fleetSize: ag.fleet_size || 0,
+            managerName: ag.manager_name || profile?.name || '',
+            billingType: ag.billing_type || 'Commission',
+            billingValue: ag.billing_value ?? 15,
+            createdAt: ag.created_at,
+            onboardingCompleted: Boolean(ag.onboarding_completed),
+            onboardingStep: Number(ag.onboarding_step) || 1,
+            onboardingCompletedAt: ag.onboarding_completed_at || null,
+            onboardingData: ag.onboarding_data || null,
+            logoUrl: ag.logo_url || null,
+            rccmNumber: ag.rccm_number || null,
+          };
+        });
+
+      return NextResponse.json({ success: true, agencies: formatted });
+    }
+
     const agencies = await dataService.getAgencies(statusParam || undefined);
     return NextResponse.json({ success: true, agencies });
   } catch (error) {

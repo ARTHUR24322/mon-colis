@@ -32,6 +32,7 @@ export async function POST(request: NextRequest) {
       .select(`
         id,
         status,
+        onboarding_completed,
         coverage_zones,
         commune_prices,
         price_per_km,
@@ -46,7 +47,28 @@ export async function POST(request: NextRequest) {
       query = query.eq('id', agencyId);
     }
 
-    const { data: agencies, error } = await query;
+    let { data: agencies, error } = await query;
+    if (error && error.message?.includes('onboarding_completed')) {
+      let fbQuery = supabaseAdmin
+        .from('agencies')
+        .select(`
+          id,
+          status,
+          coverage_zones,
+          commune_prices,
+          price_per_km,
+          price_per_kg,
+          taux_fc,
+          max_weight_kg,
+          devise_grille,
+          profile:profiles!id(name)
+        `);
+      if (agencyId) fbQuery = fbQuery.eq('id', agencyId);
+      const fb = await fbQuery;
+      agencies = fb.data as typeof agencies;
+      error = fb.error;
+    }
+
     if (error) {
       console.error('[POST /api/v1/quotes]', error);
       return NextResponse.json({ error: 'Erreur base de données.' }, { status: 500 });
@@ -56,6 +78,7 @@ export async function POST(request: NextRequest) {
       .filter((ag) => {
         const statusUpper = String(ag.status || 'APPROVED').toUpperCase().trim();
         if (['SUSPENDED', 'REJECTED', 'PENDING'].includes(statusUpper)) return false;
+        if ((ag as { onboarding_completed?: boolean }).onboarding_completed === false) return false;
         const maxWeight = ag.max_weight_kg ? Number(ag.max_weight_kg) : 50;
         if (weight > maxWeight) return false;
         return agencyCoversCommune(ag, commune);

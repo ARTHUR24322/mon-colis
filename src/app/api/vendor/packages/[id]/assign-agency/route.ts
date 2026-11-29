@@ -59,11 +59,20 @@ export async function POST(
     // 2. Si agencyId fourni, vérification de l'agence
     let agencyName = null;
     if (agencyId) {
-      const { data: agency } = await supabaseAdmin
+      let { data: agency, error: agErr } = await supabaseAdmin
         .from('agencies')
-        .select('id, status, coverage_zones, commune_prices, profile:profiles!id(name)')
+        .select('id, status, onboarding_completed, coverage_zones, commune_prices, profile:profiles!id(name)')
         .eq('id', agencyId)
         .maybeSingle();
+
+      if (agErr && agErr.message?.includes('onboarding_completed')) {
+        const fb = await supabaseAdmin
+          .from('agencies')
+          .select('id, status, coverage_zones, commune_prices, profile:profiles!id(name)')
+          .eq('id', agencyId)
+          .maybeSingle();
+        agency = fb.data ? { ...fb.data, onboarding_completed: true } : null;
+      }
 
       if (!agency) {
         return NextResponse.json({ error: 'Agence introuvable.' }, { status: 404 });
@@ -72,6 +81,10 @@ export async function POST(
       const statusUpper = String(agency.status || 'APPROVED').toUpperCase().trim();
       if (statusUpper === 'SUSPENDED' || statusUpper === 'REJECTED' || statusUpper === 'PENDING') {
         return NextResponse.json({ error: 'Cette agence n\'est pas disponible (suspendue ou non approuvée).' }, { status: 400 });
+      }
+
+      if ((agency as { onboarding_completed?: boolean }).onboarding_completed === false) {
+        return NextResponse.json({ error: 'Cette agence n\'a pas encore finalisé son dossier d\'activation.' }, { status: 400 });
       }
 
       // Vérification zone couverte (coverage_zones + commune_prices)

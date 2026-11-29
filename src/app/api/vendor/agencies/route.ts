@@ -24,12 +24,15 @@ export async function GET(request: NextRequest) {
     const commune = searchParams.get('commune') || '';
     const poids = parseFloat(searchParams.get('poids') || '1');
 
-    // Récupérer les agences candidates (statuts actifs / approuvés)
+    // Récupérer les agences candidates (statuts actifs / approuvés + onboarding complété)
     const { data: agencies, error } = await supabaseAdmin
       .from('agencies')
       .select(`
         id,
         status,
+        onboarding_completed,
+        commercial_name,
+        logo_url,
         coverage_zones,
         commune_prices,
         price_per_km,
@@ -80,6 +83,11 @@ function processAgencies(agencies: any[], commune: string, poids: number) {
       // Vérification du statut de l'agence (tolérant: APPROVED, active, ACTIVE, ou par défaut si non suspendue/rejetée)
       const statusUpper = String(ag.status || 'APPROVED').toUpperCase().trim();
       if (statusUpper === 'SUSPENDED' || statusUpper === 'REJECTED' || statusUpper === 'PENDING') {
+        return null;
+      }
+
+      // Tant que l'agence n'a pas terminé son dossier d'onboarding, elle reste invisible aux vendeurs
+      if (ag.onboarding_completed === false) {
         return null;
       }
 

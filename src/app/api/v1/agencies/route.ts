@@ -13,11 +13,12 @@ export async function GET(request: NextRequest) {
     const weightParam = parseFloat(searchParams.get('weight') || '1');
     const weightKg = Number.isFinite(weightParam) && weightParam > 0 ? weightParam : 1;
 
-    const { data: agencies, error } = await supabaseAdmin
+    let { data: agencies, error } = await supabaseAdmin
       .from('agencies')
       .select(`
         id,
         status,
+        onboarding_completed,
         coverage_zones,
         commune_prices,
         price_per_km,
@@ -28,6 +29,25 @@ export async function GET(request: NextRequest) {
         profile:profiles!id(name)
       `);
 
+    if (error && error.message?.includes('onboarding_completed')) {
+      const fb = await supabaseAdmin
+        .from('agencies')
+        .select(`
+          id,
+          status,
+          coverage_zones,
+          commune_prices,
+          price_per_km,
+          price_per_kg,
+          taux_fc,
+          max_weight_kg,
+          devise_grille,
+          profile:profiles!id(name)
+        `);
+      agencies = fb.data as typeof agencies;
+      error = fb.error;
+    }
+
     if (error) {
       console.error('[GET /api/v1/agencies]', error);
       return NextResponse.json({ error: 'Erreur lors de la récupération des agences.' }, { status: 500 });
@@ -37,6 +57,7 @@ export async function GET(request: NextRequest) {
       .filter((ag) => {
         const statusUpper = String(ag.status || 'APPROVED').toUpperCase().trim();
         if (['SUSPENDED', 'REJECTED', 'PENDING'].includes(statusUpper)) return false;
+        if ((ag as { onboarding_completed?: boolean }).onboarding_completed === false) return false;
         const maxWeight = ag.max_weight_kg ? Number(ag.max_weight_kg) : 50;
         if (weightKg > maxWeight) return false;
         if (commune && !agencyCoversCommune(ag, commune)) return false;

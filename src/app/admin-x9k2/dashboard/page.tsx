@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import AdminActivitiesView from '@/components/admin/AdminActivitiesView';
 import AdminDeveloperKeysView from '@/components/admin/AdminDeveloperKeysView';
+import AdminAgencyOnboardingModal from '@/components/admin/AdminAgencyOnboardingModal';
+import type { AgencyOnboardingData } from '@/lib/agencyOnboarding';
 import PinModal from '@/components/PinModal';
 import QRCodeModal from '@/components/QRCodeModal';
 import AdminDropPointSecurityModal from '@/components/AdminDropPointSecurityModal';
@@ -41,6 +43,12 @@ interface Agence {
   managerName?: string;
   coverageZones?: string[];
   fleetSize?: number;
+  onboardingCompleted?: boolean;
+  onboardingStep?: number;
+  onboardingCompletedAt?: string | null;
+  onboardingData?: Partial<AgencyOnboardingData> | null;
+  logoUrl?: string | null;
+  rccmNumber?: string | null;
 }
 
 interface Vendeur {
@@ -225,6 +233,8 @@ export default function AdminDashboard() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [agences, setAgences]     = useState<Agence[]>([]);
+  const [selectedAgencyKyb, setSelectedAgencyKyb] = useState<Agence | null>(null);
+  const [agencyFilterMode, setAgencyFilterMode] = useState<'all' | 'operational' | 'onboarding' | 'suspended'>('all');
   const [vendeurs, setVendeurs]   = useState<Vendeur[]>([]);
   const [colis, setColis]         = useState<ColisAdmin[]>([]);
   const [audits, setAudits]       = useState<any[]>([]);
@@ -412,27 +422,85 @@ export default function AdminDashboard() {
           }
         } catch(e) {}
 
-        // Charger les agences
-        const realAgencies = await dataService.getAgencies();
-        if (!cancelled) {
-          setAgences(realAgencies.map(ra => ({
-            id: ra.id,
-            name: ra.name,
-            email: ra.email || 'contact@agence.cd',
-            phone: ra.phone || '',
-            address: ra.address || '',
-            status: ra.status === 'APPROVED' ? 'active' : ra.status === 'PENDING' ? 'pending' : ra.status === 'REJECTED' ? 'rejected' : 'suspended',
-            joinedDate: ra.createdAt ? new Date(ra.createdAt).toLocaleDateString('fr-FR') : '—',
-            totalColis: 0,
-            tauxLivraison: 0,
-            livreurs: ra.fleetSize || 0,
-            billingType: ra.billingType || 'Commission',
-            billingValue: ra.billingValue || 15,
-            tauxConversionFC: 2800,
-            coverageZones: ra.coverageZones || [],
-            fleetSize: ra.fleetSize || 0,
-            managerName: ra.managerName,
-          })));
+        // Charger les agences (priorité API admin ordonnée + dossiers KYB, fallback dataService)
+        let loadedFromApi = false;
+        try {
+          const agRes = await fetch('/api/admin/agencies');
+          if (agRes.ok) {
+            const agJson = await agRes.json();
+            if (Array.isArray(agJson.agencies) && !cancelled) {
+              loadedFromApi = true;
+              setAgences(agJson.agencies.map((ra: {
+                id: string;
+                name: string;
+                email?: string;
+                phone?: string;
+                address?: string;
+                status: string;
+                createdAt?: string;
+                fleetSize?: number;
+                billingType?: 'Commission' | 'Mensuel' | 'Annuel';
+                billingValue?: number;
+                coverageZones?: string[];
+                managerName?: string;
+                onboardingCompleted?: boolean;
+                onboardingStep?: number;
+                onboardingCompletedAt?: string | null;
+                onboardingData?: Partial<AgencyOnboardingData> | null;
+                logoUrl?: string | null;
+                rccmNumber?: string | null;
+              }) => ({
+                id: ra.id,
+                name: ra.name,
+                email: ra.email || 'contact@agence.cd',
+                phone: ra.phone || '',
+                address: ra.address || '',
+                status: ra.status === 'APPROVED' ? 'active' : ra.status === 'PENDING' ? 'pending' : ra.status === 'REJECTED' ? 'rejected' : 'suspended',
+                joinedDate: ra.createdAt ? new Date(ra.createdAt).toLocaleDateString('fr-FR') : '—',
+                totalColis: 0,
+                tauxLivraison: 0,
+                livreurs: ra.fleetSize || 0,
+                billingType: ra.billingType || 'Commission',
+                billingValue: ra.billingValue || 15,
+                tauxConversionFC: 2800,
+                coverageZones: ra.coverageZones || [],
+                fleetSize: ra.fleetSize || 0,
+                managerName: ra.managerName,
+                onboardingCompleted: ra.onboardingCompleted,
+                onboardingStep: ra.onboardingStep,
+                onboardingCompletedAt: ra.onboardingCompletedAt,
+                onboardingData: ra.onboardingData,
+                logoUrl: ra.logoUrl,
+                rccmNumber: ra.rccmNumber,
+              })));
+            }
+          }
+        } catch {
+          // fallback ci-dessous
+        }
+
+        if (!loadedFromApi) {
+          const realAgencies = await dataService.getAgencies();
+          if (!cancelled) {
+            setAgences(realAgencies.map(ra => ({
+              id: ra.id,
+              name: ra.name,
+              email: ra.email || 'contact@agence.cd',
+              phone: ra.phone || '',
+              address: ra.address || '',
+              status: ra.status === 'APPROVED' ? 'active' : ra.status === 'PENDING' ? 'pending' : ra.status === 'REJECTED' ? 'rejected' : 'suspended',
+              joinedDate: ra.createdAt ? new Date(ra.createdAt).toLocaleDateString('fr-FR') : '—',
+              totalColis: 0,
+              tauxLivraison: 0,
+              livreurs: ra.fleetSize || 0,
+              billingType: ra.billingType || 'Commission',
+              billingValue: ra.billingValue || 15,
+              tauxConversionFC: 2800,
+              coverageZones: ra.coverageZones || [],
+              fleetSize: ra.fleetSize || 0,
+              managerName: ra.managerName,
+            })));
+          }
         }
 
         // Charger le taux de change depuis system_settings
@@ -3230,10 +3298,58 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {agences.filter(a => a.status === 'active' || a.status === 'suspended').length === 0 ? (
-              <p style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>Aucune agence active pour le moment.</p>
-            ) : (
-              agences.filter(a => a.status === 'active' || a.status === 'suspended').map(a => (
+            {/* Filtres & Tri ordonné */}
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {[
+                { key: 'all' as const, label: `Toutes en ordre (${agences.filter(a => a.status === 'active' || a.status === 'suspended').length})` },
+                { key: 'operational' as const, label: `Opérationnelles (${agences.filter(a => a.status === 'active' && a.onboardingCompleted !== false).length})` },
+                { key: 'onboarding' as const, label: `Dossier en cours (${agences.filter(a => a.status === 'active' && a.onboardingCompleted === false).length})` },
+                { key: 'suspended' as const, label: `Suspendues (${agences.filter(a => a.status === 'suspended').length})` },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  onClick={() => setAgencyFilterMode(f.key)}
+                  style={{
+                    padding: '0.45rem 0.9rem',
+                    borderRadius: '999px',
+                    border: agencyFilterMode === f.key ? '1px solid #f97316' : '1px solid rgba(255,255,255,0.1)',
+                    background: agencyFilterMode === f.key ? 'rgba(249,115,22,0.16)' : 'rgba(255,255,255,0.03)',
+                    color: agencyFilterMode === f.key ? '#fb923c' : '#94a3b8',
+                    fontSize: '0.78rem',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {(() => {
+              const orderedAgencies = agences
+                .filter(a => a.status === 'active' || a.status === 'suspended')
+                .filter(a => {
+                  if (agencyFilterMode === 'operational') return a.status === 'active' && a.onboardingCompleted !== false;
+                  if (agencyFilterMode === 'onboarding') return a.status === 'active' && a.onboardingCompleted === false;
+                  if (agencyFilterMode === 'suspended') return a.status === 'suspended';
+                  return true;
+                })
+                .sort((a, b) => {
+                  const rank = (x: Agence) => {
+                    if (x.status === 'active' && x.onboardingCompleted !== false) return 0;
+                    if (x.status === 'active' && x.onboardingCompleted === false) return 1;
+                    return 2;
+                  };
+                  const diff = rank(a) - rank(b);
+                  if (diff !== 0) return diff;
+                  return a.name.localeCompare(b.name, 'fr');
+                });
+
+              if (orderedAgencies.length === 0) {
+                return <p style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>Aucune agence dans cette catégorie.</p>;
+              }
+
+              return orderedAgencies.map(a => (
               <div key={a.id} style={{
                 background: '#0d0d0d',
                 border: isAdvancedUnlocked
@@ -3242,14 +3358,18 @@ export default function AdminDashboard() {
                 borderRadius: '16px', padding: '1.25rem 1.5rem',
                 display: 'flex', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap',
               }}>
-                {/* Avatar */}
+                {/* Avatar / Logo */}
                 <div style={{
                   width: '44px', height: '44px', borderRadius: '12px', flexShrink: 0,
                   background: 'rgba(249,115,22,0.15)', border: '1px solid rgba(249,115,22,0.3)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontWeight: '700', fontSize: '1.05rem', color: '#f97316',
+                  fontWeight: '700', fontSize: '1.05rem', color: '#f97316', overflow: 'hidden',
                 }}>
-                  {a.name.charAt(0)}
+                  {a.logoUrl ? (
+                    <img src={a.logoUrl} alt={a.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    a.name.charAt(0)
+                  )}
                 </div>
 
                 {/* Info */}
@@ -3257,8 +3377,27 @@ export default function AdminDashboard() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.2rem', flexWrap: 'wrap' }}>
                     <strong style={{ fontSize: '1rem', color: '#ffffff' }}>{a.name}</strong>
                     <StatusBadge active={a.status === 'active'} />
+                    {a.status === 'active' && (
+                      a.onboardingCompleted === false ? (
+                        <span style={{
+                          padding: '0.18rem 0.6rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: '700',
+                          background: 'rgba(245,158,11,0.14)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.35)',
+                        }}>
+                          Onboarding Étape {a.onboardingStep || 1}/4 · Non visible
+                        </span>
+                      ) : (
+                        <span style={{
+                          padding: '0.18rem 0.6rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: '700',
+                          background: 'rgba(16,185,129,0.14)', color: '#34d399', border: '1px solid rgba(16,185,129,0.35)',
+                        }}>
+                          Dossier complet · Visible vendeurs
+                        </span>
+                      )
+                    )}
                   </div>
-                  <p style={{ color: '#64748b', fontSize: '0.8rem', margin: 0 }}>{a.email} · {a.phone}</p>
+                  <p style={{ color: '#64748b', fontSize: '0.8rem', margin: 0 }}>
+                    {a.email} · {a.phone}{a.rccmNumber ? ` · RCCM: ${a.rccmNumber}` : ''}
+                  </p>
                   <p style={{ color: '#64748b', fontSize: '0.75rem', margin: '0.15rem 0 0' }}>{a.address}</p>
                 </div>
 
@@ -3337,7 +3476,21 @@ export default function AdminDashboard() {
                 </div>
 
                 {/* Actions */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0, flexWrap: 'wrap' }}>
+                  <button
+                    onClick={() => setSelectedAgencyKyb(a)}
+                    style={{
+                      padding: '0.45rem 1rem', borderRadius: '9999px',
+                      border: '1px solid rgba(56,189,248,0.35)',
+                      background: 'rgba(56,189,248,0.08)',
+                      color: '#38bdf8',
+                      cursor: 'pointer', fontFamily: 'inherit', fontWeight: '600', fontSize: '0.8rem',
+                      display: 'flex', alignItems: 'center', gap: '5px',
+                    }}
+                  >
+                    <Eye size={13} /> Dossier KYB
+                  </button>
+
                   <button
                     onClick={() => toggleAgenceStatusConfirmed(a.id)}
                     style={{
@@ -3373,7 +3526,8 @@ export default function AdminDashboard() {
                   )}
                 </div>
               </div>
-            )))}
+              ));
+            })()}
           </div>
         )}
 
@@ -4937,6 +5091,18 @@ export default function AdminDashboard() {
       {/* ── TAB : API Développeurs ──────────────────────────────────── */}
       {activeTab === 'developer_keys' && (
         <AdminDeveloperKeysView />
+      )}
+
+      {/* Modal Dossier KYB Agence */}
+      {selectedAgencyKyb && (
+        <AdminAgencyOnboardingModal
+          agencyName={selectedAgencyKyb.name}
+          onboardingCompleted={selectedAgencyKyb.onboardingCompleted !== false}
+          onboardingStep={selectedAgencyKyb.onboardingStep || 1}
+          onboardingCompletedAt={selectedAgencyKyb.onboardingCompletedAt}
+          data={selectedAgencyKyb.onboardingData || null}
+          onClose={() => setSelectedAgencyKyb(null)}
+        />
       )}
 
     </div>

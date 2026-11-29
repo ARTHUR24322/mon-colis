@@ -208,11 +208,20 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Vérification du statut de l'agence parente (suspendue = accès refusé)
-    const { data: agency } = await supabaseAdmin
+    let { data: agency, error: agencySelectErr } = await supabaseAdmin
       .from('agencies')
-      .select('id, status')
+      .select('id, status, onboarding_completed')
       .eq('id', memberData.agency_id)
       .maybeSingle();
+
+    if (agencySelectErr && agencySelectErr.message?.includes('onboarding_completed')) {
+      const fallback = await supabaseAdmin
+        .from('agencies')
+        .select('id, status')
+        .eq('id', memberData.agency_id)
+        .maybeSingle();
+      agency = fallback.data ? { ...fallback.data, onboarding_completed: true } : null;
+    }
 
     if (!agency) {
       await logSecurityEvent({ action: 'AGENCY_LOGIN_FAILED', ip, email, success: false, details: 'Agence parente non trouvée' });
@@ -279,6 +288,7 @@ export async function POST(request: NextRequest) {
       name: memberData.name,
       agencyId: agency.id,
       agencyRole: memberData.role,
+      onboardingCompleted: Boolean((agency as { onboarding_completed?: boolean }).onboarding_completed),
     });
 
   } catch (err) {

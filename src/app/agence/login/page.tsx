@@ -90,7 +90,11 @@ export default function AgenceLoginPage() {
       }
 
       setAttempts(0);
-      router.push('/agence/dashboard');
+      if (data.onboardingCompleted === false) {
+        router.push('/agence/onboarding');
+      } else {
+        router.push('/agence/dashboard');
+      }
     } catch {
       setError('Impossible de joindre le serveur. Vérifiez votre connexion.');
       setLoading(false);
