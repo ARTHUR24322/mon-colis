@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {
   Package, Truck, Store, MapPin, ShieldCheck, ChevronDown, ChevronUp,
   ArrowRight, CheckCircle2, MessageCircle, Smartphone, DollarSign,
-  Clock, ShieldAlert, Award, QrCode
+  Clock, ShieldAlert, Award, QrCode, Mail
 } from 'lucide-react';
 
 export default function DecouvrirPage() {
@@ -281,30 +281,28 @@ export default function DecouvrirPage() {
         </div>
       </section>
 
-      {/* ─── SECTION 6 : CONTACT DIRECT WHATSAPP KINSHASA ─── */}
+      {/* ─── SECTION 6 : CONTACT EMAIL ─── */}
       <section style={{ padding: '1rem', textAlign: 'center' }}>
         <div style={{
-          background: 'rgba(37, 211, 102, 0.08)', border: '1px solid rgba(37, 211, 102, 0.25)',
+          background: 'rgba(249, 115, 22, 0.08)', border: '1px solid rgba(249, 115, 22, 0.25)',
           borderRadius: '16px', padding: '1.25rem'
         }}>
-          <h3 style={{ margin: '0 0 0.3rem', fontSize: '1rem', fontWeight: '800', color: '#25D366' }}>
+          <h3 style={{ margin: '0 0 0.3rem', fontSize: '1rem', fontWeight: '800', color: '#f97316' }}>
             Une question ou besoin d'assistance ?
           </h3>
           <p style={{ margin: '0 0 1rem', fontSize: '0.8rem', color: '#94a3b8' }}>
-            Notre équipe d'assistance locale à Kinshasa est disponible sur WhatsApp.
+            Notre équipe est disponible par email pour vous accompagner.
           </p>
           <a
-            href={WHATSAPP_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            href="mailto:groupemoncolis@gmail.com"
             style={{
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
               minHeight: '46px', padding: '0 1.5rem', borderRadius: '12px',
-              background: '#25D366', color: '#000', fontWeight: '900', fontSize: '0.88rem',
-              textDecoration: 'none', boxShadow: '0 4px 14px rgba(37, 211, 102, 0.35)'
+              background: '#f97316', color: '#fff', fontWeight: '900', fontSize: '0.88rem',
+              textDecoration: 'none', boxShadow: '0 4px 14px rgba(249, 115, 22, 0.35)'
             }}
           >
-            <MessageCircle size={18} /> Écrire sur WhatsApp
+            <Mail size={18} /> groupemoncolis@gmail.com
           </a>
         </div>
       </section>
