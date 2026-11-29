@@ -14,6 +14,7 @@ import {
   QrCode, Printer, Edit3, KeyRound, Boxes, Trash2, Unlock, Layers, Archive, History
 } from 'lucide-react';
 import AdminActivitiesView from '@/components/admin/AdminActivitiesView';
+import AdminDeveloperKeysView from '@/components/admin/AdminDeveloperKeysView';
 import PinModal from '@/components/PinModal';
 import QRCodeModal from '@/components/QRCodeModal';
 import AdminDropPointSecurityModal from '@/components/AdminDropPointSecurityModal';
@@ -218,7 +219,7 @@ const INITIAL_LOGS: LogEntry[] = [
 ];
 
 // Type des onglets du dashboard
-type TabKey = 'overview' | 'reclamations' | 'demandes' | 'relais' | 'agences' | 'vendeurs' | 'colis' | 'fulfillment' | 'audit' | 'reconciliation' | 'activites' | 'diagnostique' | 'parametres';
+type TabKey = 'overview' | 'reclamations' | 'demandes' | 'relais' | 'agences' | 'vendeurs' | 'colis' | 'fulfillment' | 'audit' | 'reconciliation' | 'activites' | 'diagnostique' | 'parametres' | 'developer_keys';
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -300,19 +301,18 @@ export default function AdminDashboard() {
   const [commissionRateInput, setCommissionRateInput] = useState<number>(10);
   const [savingCommission, setSavingCommission] = useState(false);
 
-  // -- Action PIN (4 chiffres) -----------------------------------------------
-  // Le PIN est stocké dans localStorage pour persister entre sessions.
-  // La valeur par défaut est '0000' (l'admin doit le changer dès la 1ère connexion).
-  const [actionPin, setActionPin] = useState<string>(() => {
-    if (typeof window !== 'undefined') return localStorage.getItem('moncolis_admin_pin') || '0000';
-    return '0000';
-  });
+  // -- Action PIN (Vérification Serveur Sécurisée via /api/admin/verify-pin) --
+  // Sécurité durcie : aucun PIN stocké en clair dans le localStorage
   const [pinModal, setPinModal] = useState<{ open: boolean; onSuccess: () => void; label: string }>({ open: false, onSuccess: () => {}, label: '' });
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
-  const [newPinInput, setNewPinInput] = useState('');
-  const [confirmPinInput, setConfirmPinInput] = useState('');
-  const [pinChangeMsg, setPinChangeMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [pinLoading, setPinLoading] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('moncolis_admin_pin');
+    }
+  }, []);
 
   // Wrap any risky action with PIN prompt
   const requirePin = (label: string, onSuccess: () => void) => {
@@ -321,15 +321,32 @@ export default function AdminDashboard() {
     setPinModal({ open: true, label, onSuccess });
   };
 
-  const handlePinSubmit = () => {
-    if (pinInput === actionPin) {
-      setPinModal(m => ({ ...m, open: false }));
-      pinModal.onSuccess();
-      setPinInput('');
-      setPinError(false);
-    } else {
+  const handlePinSubmit = async (overridePin?: string) => {
+    const candidate = (overridePin || pinInput).trim();
+    if (candidate.length !== 4) return;
+    setPinLoading(true);
+    setPinError(false);
+    try {
+      const res = await fetch('/api/admin/verify-pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: candidate }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPinModal(m => ({ ...m, open: false }));
+        pinModal.onSuccess();
+        setPinInput('');
+        setPinError(false);
+      } else {
+        setPinError(true);
+        setPinInput('');
+      }
+    } catch {
       setPinError(true);
       setPinInput('');
+    } finally {
+      setPinLoading(false);
     }
   };
 
@@ -1379,6 +1396,12 @@ export default function AdminDashboard() {
       items: [
         { key: 'diagnostique', label: 'Diagnostic', icon: <Activity size={15} />, permission: 'canViewDiagnostics' },
         { key: 'parametres', label: 'Paramètres', icon: <Settings size={15} />, permission: 'canManageSettings' },
+      ],
+    },
+    {
+      title: 'API Partenaires',
+      items: [
+        { key: 'developer_keys', label: 'API Développeurs', icon: <Key size={15} />, permission: 'canManageSettings' },
       ],
     },
   ];
@@ -4254,49 +4277,13 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {actionPin === '0000' && (
-              <div style={{ background: 'rgba(249,115,22,0.1)', border: '1px solid rgba(249,115,22,0.4)', borderRadius: '10px', padding: '0.85rem 1rem', marginBottom: '1.25rem', display: 'flex', gap: '0.5rem' }}>
-                <AlertCircle size={16} color="#f97316" style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span style={{ fontSize: '0.82rem', color: '#fca5a5' }}><AlertCircle size={14} style={{ display: "inline", marginRight: "4px" }} /> PIN par défaut <strong>0000</strong> — changez-le immédiatement.</span>
+            <div style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#10b981', fontWeight: '700', fontSize: '0.88rem' }}>
+                <Shield size={16} /> Validation Serveur Stricte Activée
               </div>
-            )}
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '600', color: '#cbd5e1', marginBottom: '0.4rem' }}>Nouveau PIN (4 chiffres)</label>
-                <input type="password" inputMode="numeric" maxLength={4} placeholder="••••" value={newPinInput}
-                  onChange={e => setNewPinInput(e.target.value.replace(/\D/g,'').slice(0,4))}
-                  style={{ width:'100%', padding:'0.75rem 1rem', borderRadius:'10px', fontSize:'1.5rem', letterSpacing:'8px', fontWeight:'900', textAlign:'center', background:'rgba(255,255,255,0.04)', border:'1px solid rgba(255,255,255,0.1)', color:'#fff', outline:'none', boxSizing:'border-box' }} />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '600', color: '#cbd5e1', marginBottom: '0.4rem' }}>Confirmer le nouveau PIN</label>
-                <input type="password" inputMode="numeric" maxLength={4} placeholder="••••" value={confirmPinInput}
-                  onChange={e => setConfirmPinInput(e.target.value.replace(/\D/g,'').slice(0,4))}
-                  style={{ width:'100%', padding:'0.75rem 1rem', borderRadius:'10px', fontSize:'1.5rem', letterSpacing:'8px', fontWeight:'900', textAlign:'center', background:'rgba(255,255,255,0.04)', border:'1px solid rgba(255,255,255,0.1)', color:'#fff', outline:'none', boxSizing:'border-box' }} />
-              </div>
-
-              {pinChangeMsg && (
-                <div style={{ padding:'0.75rem 1rem', borderRadius:'10px', background: pinChangeMsg.type==='success' ? 'rgba(16,185,129,0.1)' : 'rgba(249,115,22,0.1)', border:`1px solid ${pinChangeMsg.type==='success' ? '#10b981' : '#f97316'}`, color: pinChangeMsg.type==='success' ? '#10b981' : '#f97316', fontSize:'0.85rem', fontWeight:'600' }}>
-                  {pinChangeMsg.text}
-                </div>
-              )}
-
-              <button
-                onClick={() => {
-                  if (newPinInput.length !== 4) { setPinChangeMsg({ type:'error', text:'Le PIN doit contenir exactement 4 chiffres.' }); return; }
-                  if (newPinInput !== confirmPinInput) { setPinChangeMsg({ type:'error', text:'Les deux PINs ne correspondent pas.' }); return; }
-                  requirePin('Confirmez votre identité pour changer le PIN', () => {
-                    localStorage.setItem('moncolis_admin_pin', newPinInput);
-                    setActionPin(newPinInput);
-                    setNewPinInput(''); setConfirmPinInput('');
-                    setPinChangeMsg({ type:'success', text:'[OK] PIN mis à jour avec succès !' });
-                    setTimeout(() => setPinChangeMsg(null), 4000);
-                  });
-                }}
-                style={{ padding:'0.8rem', borderRadius:'10px', border:'none', background:'linear-gradient(135deg,#f97316,#c2410c)', color:'#fff', fontWeight:'800', fontSize:'0.9rem', cursor:'pointer', width:'100%' }}
-              >
-                <Lock size={16} style={{ display: "inline", marginRight: "4px" }} /> Mettre à jour le PIN
-              </button>
+              <p style={{ margin: 0, fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.5 }}>
+                Pour des raisons de sécurité, le Code PIN d&apos;Action n&apos;est plus stocké dans le navigateur (<code>localStorage</code>). Toute action critique est vérifiée directement côté serveur via la variable sécurisée <code>ADVANCED_ADMIN_PIN</code>.
+              </p>
             </div>
           </div>
 
@@ -4373,15 +4360,13 @@ export default function AdminDashboard() {
               {[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map((key, i) => (
                 <button key={i}
                   onClick={() => {
+                    if (pinLoading) return;
                     if (key === '⌫') { setPinInput(p => p.slice(0,-1)); setPinError(false); }
                     else if (key !== '' && pinInput.length < 4) {
                       const next = pinInput + String(key);
                       setPinInput(next); setPinError(false);
                       if (next.length === 4) {
-                        setTimeout(() => {
-                          if (next === actionPin) { setPinModal(m=>({...m,open:false})); pinModal.onSuccess(); setPinInput(''); setPinError(false); }
-                          else { setPinError(true); setPinInput(''); }
-                        }, 180);
+                        void handlePinSubmit(next);
                       }
                     }
                   }}
@@ -4921,6 +4906,11 @@ export default function AdminDashboard() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── TAB : API Développeurs ──────────────────────────────────── */}
+      {activeTab === 'developer_keys' && (
+        <AdminDeveloperKeysView />
       )}
 
     </div>

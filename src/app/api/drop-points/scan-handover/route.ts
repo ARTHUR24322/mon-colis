@@ -17,15 +17,30 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
+import { getSession } from '@/lib/session-server';
 
 export async function GET(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Session requise pour vérifier un colis.' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const rawCode = searchParams.get('code')?.trim();
     const dropPointId = searchParams.get('dropPointId')?.trim();
 
     if (!rawCode || !dropPointId) {
       return NextResponse.json({ error: 'Code et identifiant du point relais requis.' }, { status: 400 });
+    }
+
+    if (
+      session.role === 'point_relais' &&
+      session.dropPointId &&
+      session.dropPointId !== dropPointId &&
+      session.userId !== dropPointId
+    ) {
+      return NextResponse.json({ error: 'Accès non autorisé pour ce point relais.' }, { status: 403 });
     }
 
     // Le code peut être du JSON (provenant du QR code de remise), un UUID, un trackingCode ou un pickup_code
@@ -152,6 +167,11 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Session requise.' }, { status: 401 });
+    }
+
     const body = await request.json();
     const {
       packageId,
@@ -165,6 +185,20 @@ export async function POST(request: NextRequest) {
 
     if (!packageId || !dropPointId || !agentId || !action) {
       return NextResponse.json({ error: 'Paramètres manquants.' }, { status: 400 });
+    }
+
+    // Vérification des droits du point relais
+    if (
+      session.role === 'point_relais' &&
+      session.dropPointId &&
+      session.dropPointId !== dropPointId &&
+      session.userId !== dropPointId
+    ) {
+      return NextResponse.json({ error: 'Accès non autorisé pour ce point relais.' }, { status: 403 });
+    }
+
+    if (!['point_relais', 'superadmin', 'agence'].includes(session.role)) {
+      return NextResponse.json({ error: 'Rôle non autorisé pour cette action.' }, { status: 403 });
     }
 
     // 1. Récupérer le colis et le point relais

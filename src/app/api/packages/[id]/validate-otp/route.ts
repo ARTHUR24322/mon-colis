@@ -10,6 +10,7 @@ import { supabase } from '@/utils/supabase/client';
 import { getSession } from '@/lib/session-server';
 import { logPackageAudit } from '@/lib/package-state-machine';
 import { fulfillmentService } from '@/lib/fulfillment-service';
+import { rateLimit } from '@/lib/rateLimit';
 import { z } from 'zod';
 
 const validateOtpSchema = z.object({
@@ -22,7 +23,32 @@ export async function POST(
 ) {
   try {
     const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Session requise pour valider la remise d’un colis.' }, { status: 401 });
+    }
+
+    if (!['livreur', 'point_relais', 'agence', 'superadmin'].includes(session.role)) {
+      return NextResponse.json({ error: 'Rôle non autorisé pour cette action.' }, { status: 403 });
+    }
+
     const { id: colisId } = await params;
+
+    // Protection anti-brute-force sur le code OTP par colis et adresse IP
+    const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'ip';
+    const rl = rateLimit(request, {
+      max: 5,
+      windowMs: 5 * 60 * 1000,
+      blockDurationMs: 15 * 60 * 1000,
+      identifier: `otp:${colisId}:${clientIp}`
+    });
+
+    if (!rl.success) {
+      return NextResponse.json(
+        { error: 'Trop de tentatives erronées. La validation de ce colis est bloquée pour 15 minutes.' },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const resultZod = validateOtpSchema.safeParse(body);
 

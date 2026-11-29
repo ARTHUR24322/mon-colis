@@ -80,10 +80,11 @@ export async function POST(req: NextRequest) {
       accountType = 'profile';
     } else {
       // 2. Chercher dans `agency_members` (directeur ou personnel)
+      const sanitizedIdentifier = cleanInput.replace(/[,()"\\]/g, '').trim();
       const { data: member } = await supabase
         .from('agency_members')
         .select('id, name, email, staff_id, role, is_active')
-        .or(`email.ilike.${cleanInput},staff_id.ilike.${cleanInput.toUpperCase()}`)
+        .or(`email.ilike.${sanitizedIdentifier},staff_id.ilike.${sanitizedIdentifier.toUpperCase()}`)
         .maybeSingle();
 
       if (member) {

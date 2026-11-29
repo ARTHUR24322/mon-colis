@@ -21,6 +21,17 @@ export async function GET(
     const { id: dropPointId } = await params;
     if (!dropPointId) return NextResponse.json({ error: 'ID requis' }, { status: 400 });
 
+    // Contrôle d'accès strict (Anti-IDOR)
+    const isSuperAdmin = session.role === 'superadmin';
+    const isAuthorizedRelay =
+      session.role === 'point_relais' &&
+      (session.dropPointId === dropPointId || session.userId === dropPointId);
+    const isAgency = session.role === 'agence';
+
+    if (!isSuperAdmin && !isAuthorizedRelay && !isAgency) {
+      return NextResponse.json({ error: 'Accès interdit : vous ne pouvez pas accéder aux données de ce point relais.' }, { status: 403 });
+    }
+
     // Use dataService so packageMetaCache status overrides are respected
     const [incomingVendor, incomingDriver, available, vendorDeposits, dpRes, agentRes] = await Promise.all([
       dataService.getIncomingVendorPackagesForDropPoint(dropPointId),

@@ -5,9 +5,19 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { dataService } from '@/lib/data-service';
+import { getSession } from '@/lib/session-server';
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Session requise.' }, { status: 401 });
+    }
+
+    if (!['vendeur', 'superadmin', 'agence'].includes(session.role)) {
+      return NextResponse.json({ error: 'Rôle non autorisé pour cette action.' }, { status: 403 });
+    }
+
     const { colisId, agencyId } = await request.json() as {
       colisId: string;
       agencyId: string;

@@ -74,7 +74,10 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
-      query = query.or(`tracking_code.ilike.%${search}%,client_name.ilike.%${search}%,client_commune.ilike.%${search}%`);
+      const sanitized = search.replace(/[,()"\\]/g, '').trim();
+      if (sanitized) {
+        query = query.or(`tracking_code.ilike.%${sanitized}%,client_name.ilike.%${sanitized}%,client_commune.ilike.%${sanitized}%`);
+      }
     }
 
     const { data, error, count } = await query;

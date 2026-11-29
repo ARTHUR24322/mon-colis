@@ -13,12 +13,29 @@ import { getSession } from '@/lib/session-server';
 export async function POST(request: NextRequest) {
   try {
     const session = await getSession();
-    // Peut être appelé par un point relais connecté ou un agent avec identifiant
+    if (!session) {
+      return NextResponse.json({ error: 'Session requise.' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { packageId, dropPointId, driverIdentifier, agentId, agentName } = body;
 
     if (!packageId || !dropPointId || !driverIdentifier) {
       return NextResponse.json({ error: 'Identifiant du colis, point relais et livreur requis.' }, { status: 400 });
+    }
+
+    // Contrôle d'accès point relais
+    if (
+      session.role === 'point_relais' &&
+      session.dropPointId &&
+      session.dropPointId !== dropPointId &&
+      session.userId !== dropPointId
+    ) {
+      return NextResponse.json({ error: 'Accès non autorisé pour ce point relais.' }, { status: 403 });
+    }
+
+    if (!['point_relais', 'superadmin', 'agence'].includes(session.role)) {
+      return NextResponse.json({ error: 'Rôle non autorisé pour cette opération.' }, { status: 403 });
     }
 
     // 1. Récupérer le colis
