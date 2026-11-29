@@ -151,13 +151,22 @@ export default function AgenceRejoindrePage() {
 
             <div>
               <h2 style={{ fontSize: '1.3rem', fontWeight: '800', margin: '0 0 0.5rem', color: '#fff' }}>
-                Demande d&apos;adhésion enregistrée !
+                Inscription enregistrée !
               </h2>
-              <p style={{ fontSize: '0.85rem', color: '#94a3b8', margin: 0, lineHeight: 1.6 }}>
-                Votre agence <strong>« {agencyName} »</strong> a été enregistrée avec succès.
-                Elle est désormais en cours de validation par notre équipe d&apos;administration.
-                Vous recevrez une notification d&apos;activation par e-mail dès son approbation.
+              <p style={{ fontSize: '0.88rem', color: '#cbd5e1', margin: '0 0 0.75rem', lineHeight: 1.6 }}>
+                Votre agence <strong>« {agencyName} »</strong> a bien été enregistrée et est en cours de validation par notre équipe Super Admin.
               </p>
+              <div style={{
+                background: 'rgba(16,185,129,0.1)',
+                border: '1px solid rgba(16,185,129,0.3)',
+                borderRadius: '12px',
+                padding: '0.9rem 1rem',
+                fontSize: '0.84rem',
+                color: '#6ee7b7',
+                lineHeight: 1.55,
+              }}>
+                Un e-mail vous sera envoyé à <strong>{email.trim().toLowerCase()}</strong> pour confirmer votre inscription, accompagné du lien de connexion à votre espace agence.
+              </div>
             </div>
 
             <Link

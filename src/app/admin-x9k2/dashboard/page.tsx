@@ -918,12 +918,38 @@ export default function AdminDashboard() {
   };
 
   const handleApproveAgency = async (id: string) => {
-    await dataService.approveAgency(id);
-    setAgences(prev => prev.map(a => a.id === id ? { ...a, status: 'active' } : a));
-    const now = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    setLogs(prev => [{ id: logIdRef.current++, level: 'INFO', message: `Superadmin a approuvé l'agence #${id}`, time: now }, ...prev.slice(0, 19)]);
-    setToast("Compte agence validé et activé avec succès !");
-    setTimeout(() => setToast(null), 3000);
+    try {
+      const res = await fetch('/api/admin/agencies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agencyId: id, action: 'APPROVE' }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setToast(json.error || "Erreur lors de la validation de l'agence.");
+        setTimeout(() => setToast(null), 4000);
+        return;
+      }
+
+      await dataService.approveAgency(id);
+      setAgences(prev => prev.map(a => a.id === id ? { ...a, status: 'active' } : a));
+      const now = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setLogs(prev => [{
+        id: logIdRef.current++,
+        level: 'INFO',
+        message: `Superadmin a approuvé l'agence #${id}${json.emailSent && json.recipientEmail ? ` (e-mail envoyé à ${json.recipientEmail})` : ''}`,
+        time: now,
+      }, ...prev.slice(0, 19)]);
+      setToast(
+        json.emailSent && json.recipientEmail
+          ? `Agence validée ! E-mail de confirmation envoyé à ${json.recipientEmail}.`
+          : "Compte agence validé et activé avec succès !"
+      );
+      setTimeout(() => setToast(null), 4000);
+    } catch {
+      setToast("Erreur réseau lors de la validation de l'agence.");
+      setTimeout(() => setToast(null), 4000);
+    }
   };
   const handleApproveAgencyConfirmed = (id: string) => {
     const a = agences.find(x => x.id === id);

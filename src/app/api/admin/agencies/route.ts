@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dataService, AgencyStatus } from '@/lib/data-service';
 import { requireAdminSession } from '@/lib/adminSession';
+import { supabaseAdmin } from '@/utils/supabase/admin';
+import { sendEmail } from '@/lib/sendEmail';
 
 export async function GET(request: NextRequest) {
   try {
@@ -39,10 +41,76 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'APPROVE') {
+      await supabaseAdmin
+        .from('agencies')
+        .update({ status: 'APPROVED' })
+        .eq('id', agencyId);
+
       await dataService.approveAgency(agencyId);
+
+      // Récupérer l'email et le nom de l'agence dans profiles
+      const { data: profile } = await supabaseAdmin
+        .from('profiles')
+        .select('email, name')
+        .eq('id', agencyId)
+        .maybeSingle();
+
+      const baseUrl = (
+        process.env.NEXT_PUBLIC_SITE_URL ||
+        process.env.NEXT_PUBLIC_APP_URL ||
+        request.nextUrl.origin
+      ).replace(/\/$/, '');
+      const loginUrl = `${baseUrl}/agence/login`;
+
+      let emailSent = false;
+      const recipientEmail = profile?.email || null;
+      const agencyName = profile?.name || 'Partenaire';
+
+      if (recipientEmail) {
+        const result = await sendEmail({
+          to: recipientEmail,
+          fromName: 'Moncolis',
+          subject: `Votre agence "${agencyName}" a été approuvée - Moncolis`,
+          text:
+            `Bonjour ${agencyName},\n\n` +
+            `Bonne nouvelle ! Votre demande d'adhésion en tant qu'agence partenaire Moncolis a été approuvée par notre équipe.\n\n` +
+            `Vous pouvez dès maintenant vous connecter à votre espace agence via ce lien :\n${loginUrl}\n\n` +
+            `À très bientôt sur Moncolis.`,
+          html: `
+            <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; background: #0f172a; color: #f8fafc; border-radius: 16px; border: 1px solid #1e293b;">
+              <h2 style="color: #f59e0b; margin-top: 0;">Bienvenue sur Moncolis, ${agencyName} !</h2>
+              <p style="color: #cbd5e1; line-height: 1.6;">
+                Bonne nouvelle ! Votre demande d&apos;adhésion en tant qu&apos;<strong>agence partenaire Moncolis</strong> a été validée par notre équipe d&apos;administration.
+              </p>
+              <p style="color: #cbd5e1; line-height: 1.6;">
+                Votre compte est désormais actif. Cliquez sur le bouton ci-dessous pour accéder à votre espace de connexion agence :
+              </p>
+              <div style="text-align: center; margin: 28px 0;">
+                <a href="${loginUrl}" style="display: inline-block; background: linear-gradient(135deg, #d97706, #f59e0b); color: #ffffff; text-decoration: none; font-weight: bold; padding: 14px 28px; border-radius: 10px; font-size: 15px;">
+                  Se connecter à mon espace Agence
+                </a>
+              </div>
+              <p style="font-size: 13px; color: #94a3b8; word-break: break-all;">
+                Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br />
+                <a href="${loginUrl}" style="color: #f59e0b;">${loginUrl}</a>
+              </p>
+              <hr style="border: none; border-top: 1px solid #1e293b; margin: 24px 0;" />
+              <p style="font-size: 12px; color: #64748b; text-align: center; margin: 0;">
+                Moncolis • Kinshasa, RDC
+              </p>
+            </div>
+          `,
+        });
+        emailSent = result.sent;
+      }
+
       return NextResponse.json({
         success: true,
-        message: "L'agence a été approuvée avec succès. Elle peut désormais se connecter et opérer.",
+        emailSent,
+        recipientEmail,
+        message: emailSent
+          ? `L'agence a été approuvée et un e-mail de confirmation a été envoyé à ${recipientEmail}.`
+          : "L'agence a été approuvée avec succès. Elle peut désormais se connecter et opérer.",
       });
     }
 
