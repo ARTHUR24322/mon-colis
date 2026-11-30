@@ -30,24 +30,28 @@ CREATE TABLE IF NOT EXISTS wallets (
 --   COMMISSION      : commission Mon Colis → wallet moncolis
 --   CREDIT_AGENCY   : frais net livraison → wallet agence
 
-CREATE TYPE IF NOT EXISTS transaction_type AS ENUM (
-  'CREDIT_VENDOR',      -- Versement automatique au vendeur (OTP validé)
-  'CREDIT_AGENCY',      -- Part nette livraison à l'agence
-  'COMMISSION',         -- Commission Mon Colis prélevée
-  'PREPAYMENT',         -- Vendeur prépaye les frais de livraison (via agrégateur)
-  'PAYOUT_VENDOR',      -- Virement réel → Mobile Money vendeur
-  'PAYOUT_AGENCY',      -- Virement réel → Mobile Money agence
-  'REFUND',             -- Remboursement (colis perdu/cassé)
-  'ADJUSTMENT'          -- Correction manuelle Super Admin
-);
+DO $$ BEGIN
+  CREATE TYPE transaction_type AS ENUM (
+    'CREDIT_VENDOR',
+    'CREDIT_AGENCY',
+    'COMMISSION',
+    'PREPAYMENT',
+    'PAYOUT_VENDOR',
+    'PAYOUT_AGENCY',
+    'REFUND',
+    'ADJUSTMENT'
+  );
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
-CREATE TYPE IF NOT EXISTS transaction_status AS ENUM (
-  'PENDING',    -- En attente (ex: agrégateur pas encore confirmé)
-  'SUCCESS',    -- Confirmé et crédité
-  'FAILED',     -- Échoué (paiement rejeté par agrégateur)
-  'REFUNDED',   -- Remboursé
-  'CANCELLED'   -- Annulé avant traitement
-);
+DO $$ BEGIN
+  CREATE TYPE transaction_status AS ENUM (
+    'PENDING',
+    'SUCCESS',
+    'FAILED',
+    'REFUNDED',
+    'CANCELLED'
+  );
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 CREATE TABLE IF NOT EXISTS transactions (
   id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -122,8 +126,8 @@ CREATE TABLE IF NOT EXISTS commission_config (
 
 -- Taux global par défaut (Mon Colis)
 INSERT INTO commission_config (agency_id, commission_rate)
-VALUES (NULL, 0.1500)
-ON CONFLICT DO NOTHING;
+SELECT NULL, 0.1500
+WHERE NOT EXISTS (SELECT 1 FROM commission_config WHERE agency_id IS NULL);
 
 -- ── 5. INDEX ────────────────────────────────────────────────
 CREATE INDEX IF NOT EXISTS idx_transactions_package_id ON transactions(package_id);
@@ -158,14 +162,18 @@ ALTER TABLE commission_config ENABLE ROW LEVEL SECURITY;
 
 -- Toutes les lectures/écritures passent par supabaseAdmin (service_role) → pas de RLS bloquante
 -- Les règles ci-dessous permettent au service_role de tout faire
+DROP POLICY IF EXISTS "Service role full access wallets" ON wallets;
 CREATE POLICY "Service role full access wallets"
   ON wallets FOR ALL TO service_role USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Service role full access transactions" ON transactions;
 CREATE POLICY "Service role full access transactions"
   ON transactions FOR ALL TO service_role USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Service role full access payout_requests" ON payout_requests;
 CREATE POLICY "Service role full access payout_requests"
   ON payout_requests FOR ALL TO service_role USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Service role full access commission_config" ON commission_config;
 CREATE POLICY "Service role full access commission_config"
   ON commission_config FOR ALL TO service_role USING (true) WITH CHECK (true);

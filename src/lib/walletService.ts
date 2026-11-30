@@ -180,7 +180,7 @@ export async function settleDelivery(params: DeliverySettlementParams): Promise<
         from_type: 'agency',
         from_id: agencyId,
         to_type: 'moncolis',
-        to_id: agencyId, // placeholder — Moncolis n'a pas de profile UUID, géré par owner_type
+        to_id: '00000000-0000-0000-0000-000000000000', // Wallet maître Mon Colis
         package_id: packageId,
         package_code: packageCode,
         notes: `Commission Mon Colis ${Math.round(commissionRate * 100)}% sur frais livraison`,
@@ -212,9 +212,9 @@ export async function settleDelivery(params: DeliverySettlementParams): Promise<
 
     // ── Mise à jour des wallets ───────────────────────────────
     await Promise.all([
-      adjustWallet('vendor',   vendorId,         vendorAmount,     vendorAmountFc,  vendorAmount),
-      adjustWallet('agency',   agencyId,          netAgency,        agencyAmountFc,  netAgency),
-      adjustWallet('moncolis', 'moncolis-master', commissionAmount, commissionFc,    commissionAmount),
+      adjustWallet('vendor',   vendorId,                               vendorAmount,     vendorAmountFc,  vendorAmount),
+      adjustWallet('agency',   agencyId,                               netAgency,        agencyAmountFc,  netAgency),
+      adjustWallet('moncolis', '00000000-0000-0000-0000-000000000000', commissionAmount, commissionFc,    commissionAmount),
     ]);
 
     // ── Marquer le colis vendor_paid = true ──────────────────
