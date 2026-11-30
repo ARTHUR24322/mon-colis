@@ -723,7 +723,7 @@ export default function LivreurPage() {
 
                     {isDispute && (
                       <div style={{ fontSize: '0.75rem', color: '#fca5a5', fontWeight: '700' }}>
-                        ⚠ Ne remettez pas ce colis. Le retrait est bloqué en attente de décision du Super Admin.
+                        ⚠ Ne remettez pas ce colis. Le retrait est bloqué en attente de décision de l'équipe Mon Colis.
                       </div>
                     )}
                   </div>

@@ -211,7 +211,7 @@ export default function MobilePackageDetailSheet({
           }}>
             <ShieldAlert size={18} color="#ef4444" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
-              <strong>Réclamation active :</strong> Le retrait par le client est temporairement bloqué en attendant l'arbitrage du Super Admin.
+              <strong>Réclamation active :</strong> Le retrait par le client est temporairement bloqué en attendant l'arbitrage de l'équipe Mon Colis.
               {colis.claimReason && (
                 <div style={{ marginTop: '0.3rem', color: textPrimary }}>Motif : « {colis.claimReason} »</div>
               )}
@@ -710,7 +710,7 @@ export default function MobilePackageDetailSheet({
                 Poser une réclamation
               </h3>
               <p style={{ margin: '0 0 1rem', fontSize: '0.8rem', color: textSecondary, lineHeight: 1.4 }}>
-                Cette action bloque immédiatement le retrait du colis au point relais. Le litige sera arbitr� par l'�quipe Mon Colis.
+                Cette action bloque immédiatement le retrait du colis au point relais. Le litige sera arbitré par l'équipe Mon Colis.
               </p>
 
               {claimError && (
