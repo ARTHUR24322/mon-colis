@@ -22,7 +22,7 @@ ON CONFLICT (id) DO NOTHING;
 -- via Mobile Money (M-Pesa, Airtel Money, Orange Money, MTN MoMo).
 CREATE TABLE IF NOT EXISTS drop_point_recharges (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  drop_point_id   UUID NOT NULL REFERENCES drop_points(id) ON DELETE CASCADE,
+  drop_point_id   TEXT NOT NULL,              -- FK vers drop_points(id) de type TEXT
   agent_id        UUID,
   agent_name      TEXT,
   currency        TEXT NOT NULL CHECK (currency IN ('USD', 'FC')),
