@@ -7,9 +7,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dataService } from '@/lib/data-service';
 import { supabase } from '@/utils/supabase/client';
+import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getSession } from '@/lib/session-server';
 import { logPackageAudit } from '@/lib/package-state-machine';
 import { fulfillmentService } from '@/lib/fulfillment-service';
+import { settleDelivery } from '@/lib/walletService';
 import { rateLimit } from '@/lib/rateLimit';
 import { z } from 'zod';
 
@@ -63,7 +65,7 @@ export async function POST(
     // 1. Vérification préalable du statut et de l'absence de réclamation
     const { data: pkg, error: fetchErr } = await supabase
       .from('packages')
-      .select('id, status, claim_status, claim_reason, tracking_code, short_code, vendeur_id, driver_id, dest_drop_point_id')
+      .select('id, status, claim_status, claim_reason, tracking_code, short_code, vendeur_id, agency_id, driver_id, dest_drop_point_id, package_price, delivery_price, is_prepaid')
       .eq('id', colisId)
       .maybeSingle();
 
@@ -144,6 +146,45 @@ export async function POST(
     }
 
     await Promise.allSettled(promises);
+
+    // ── 5. Règlement financier automatique (wallet) ───────────────────────────
+    // Récupérer les données financières du colis
+    try {
+      const { data: pkgFinance } = await supabaseAdmin
+        .from('packages')
+        .select('vendeur_id, agency_id, package_price, delivery_price, is_prepaid')
+        .eq('id', colisId)
+        .maybeSingle();
+
+      if (
+        pkgFinance &&
+        pkgFinance.vendeur_id &&
+        pkgFinance.agency_id &&
+        (pkgFinance.package_price ?? 0) >= 0 &&
+        (pkgFinance.delivery_price ?? 0) > 0
+      ) {
+        // Taux de change depuis system_settings
+        const { data: sysSettings } = await supabaseAdmin
+          .from('system_settings')
+          .select('exchange_rate')
+          .eq('id', 'global')
+          .maybeSingle();
+
+        await settleDelivery({
+          packageId: colisId,
+          packageCode: pkg.tracking_code || pkg.short_code || colisId.slice(0, 8),
+          vendorId: pkgFinance.vendeur_id,
+          agencyId: pkgFinance.agency_id,
+          packagePrice: Number(pkgFinance.package_price ?? 0),
+          deliveryPrice: Number(pkgFinance.delivery_price ?? 0),
+          isPrepaid: pkgFinance.is_prepaid === true,
+          exchangeRate: sysSettings?.exchange_rate ?? 2400,
+        });
+      }
+    } catch (walletErr) {
+      // Le règlement wallet ne doit jamais bloquer la confirmation de livraison
+      console.error('[validate-otp] Wallet settlement error (non-bloquant):', walletErr);
+    }
 
     return NextResponse.json({
       success: true,
