@@ -16,6 +16,7 @@ import { saveOfflineData, getOfflineData, sanitizePackagesForOffline } from '@/l
 import { useCurrency } from '@/components/CurrencyContext';
 import QRScanner from '@/components/QRScanner';
 import OfflineBanner from '@/components/mobile/OfflineBanner';
+import DropPointRechargeModal from '@/components/point-relais/DropPointRechargeModal';
 
 // Types navigation
 type NavTab = 'accueil' | 'stock' | 'scanner' | 'plus';
@@ -105,6 +106,7 @@ export default function PointRelaisPage() {
 
   // Modals
   const [showQrModal, setShowQrModal] = useState(false);
+  const [showRechargeModal, setShowRechargeModal] = useState(false);
   const [selectedColisDetail, setSelectedColisDetail] = useState<ColisItem | null>(null);
 
   // Scanner state
@@ -588,7 +590,8 @@ export default function PointRelaisPage() {
         {/* Crédits & Action QR */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <button
-            onClick={() => setCurrentTab('plus')}
+            onClick={() => setShowRechargeModal(true)}
+            title="Recharger mes crédits par Mobile Money"
             style={{
               padding: '6px 10px', borderRadius: '8px',
               background: isCreditsEmpty ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.15)',
@@ -599,7 +602,7 @@ export default function PointRelaisPage() {
             }}
           >
             <span>{dropPointCredits !== null ? dropPointCredits : '—'}</span>
-            <span style={{ fontSize: '0.65rem' }}>crédits</span>
+            <span style={{ fontSize: '0.65rem' }}>crédits • +</span>
           </button>
 
           <button
@@ -632,6 +635,16 @@ export default function PointRelaisPage() {
             <strong style={{ display: 'block', color: '#fff' }}>Solde de crédits épuisé (0 crédit)</strong>
             Réceptions bloquées. Rechargez votre compte pour continuer à accueillir des colis.
           </div>
+          <button
+            onClick={() => setShowRechargeModal(true)}
+            style={{
+              padding: '7px 12px', borderRadius: '8px', border: 'none',
+              background: '#f97316', color: '#fff', fontSize: '0.75rem', fontWeight: '800',
+              cursor: 'pointer', flexShrink: 0
+            }}
+          >
+            Recharger
+          </button>
         </div>
       )}
 
@@ -1322,6 +1335,17 @@ export default function PointRelaisPage() {
                   {dropPointCredits !== null ? dropPointCredits : '—'} crédits
                 </strong>
               </div>
+              <button
+                onClick={() => setShowRechargeModal(true)}
+                style={{
+                  marginTop: '10px', width: '100%', padding: '11px 14px', borderRadius: '10px',
+                  border: 'none', background: '#f97316', color: '#fff',
+                  fontSize: '0.84rem', fontWeight: '800', cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
+                }}
+              >
+                + Recharger par Mobile Money (dès 10 $ / 20 000 FC)
+              </button>
             </div>
 
             {/* Menu d'actions secondaires */}
@@ -1948,6 +1972,13 @@ export default function PointRelaisPage() {
           <span style={{ fontSize: '0.68rem', fontWeight: currentTab === 'plus' ? '800' : '600' }}>Plus</span>
         </button>
       </nav>
+
+      <DropPointRechargeModal
+        isOpen={showRechargeModal}
+        onClose={() => setShowRechargeModal(false)}
+        currentCredits={dropPointCredits}
+        onSuccess={(msg) => triggerToast(msg, 'success')}
+      />
 
     </div>
   );

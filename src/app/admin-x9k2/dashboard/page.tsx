@@ -16,6 +16,7 @@ import {
 import AdminActivitiesView from '@/components/admin/AdminActivitiesView';
 import AdminDeveloperKeysView from '@/components/admin/AdminDeveloperKeysView';
 import AdminAgencyOnboardingModal from '@/components/admin/AdminAgencyOnboardingModal';
+import AdminCreditPricingPanel from '@/components/admin/AdminCreditPricingPanel';
 import type { AgencyOnboardingData } from '@/lib/agencyOnboarding';
 import PinModal from '@/components/PinModal';
 import QRCodeModal from '@/components/QRCodeModal';
@@ -2511,6 +2512,17 @@ export default function AdminDashboard() {
               </div>
             </div>
 
+            {/* Tarification des crédits & validation recharges Mobile Money */}
+            <AdminCreditPricingPanel
+              onCreditsUpdated={(dpId, newCredits) => {
+                setDropPoints(prev => prev.map(d => d.id === dpId ? { ...d, credits: newCredits } : d));
+              }}
+              onToast={(msg) => {
+                setToast(msg);
+                setTimeout(() => setToast(null), 3500);
+              }}
+            />
+
             {/* Drop points grid */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
               {dropPoints.map(dp => (
@@ -2634,42 +2646,13 @@ export default function AdminDashboard() {
                         <span style={{ fontSize: '0.68rem', color: '#f97316', fontWeight: '700' }}><AlertCircle size={14} style={{ display: "inline", marginRight: "4px" }} /> INACTIF — Rechargez</span>
                       )}
                     </div>
-                    <button
-                      onClick={async () => {
-                        const amountStr = prompt(`Combien de crédits ajouter à "${dp.name}" ? (1 crédit = 1 colis)`, '100');
-                        if (!amountStr) return;
-                        const amount = parseInt(amountStr.trim(), 10);
-                        if (!amount || amount <= 0 || isNaN(amount)) {
-                          alert('Montant invalide (veuillez saisir un nombre supérieur à 0).');
-                          return;
-                        }
-                        try {
-                          const res = await fetch('/api/admin/drop-points/credits', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ dropPointId: dp.id, amount }),
-                          });
-                          const json = await res.json().catch(() => ({}));
-                          if (res.ok && json.success) {
-                            const newTotal = typeof json.newCredits === 'number' ? json.newCredits : (dp.credits || 0) + amount;
-                            setDropPoints(prev => prev.map(d => d.id === dp.id ? { ...d, credits: newTotal } : d));
-                            setToast(`+${amount} crédits ajoutés à ${dp.name} (Solde : ${newTotal})`);
-                            setTimeout(() => setToast(null), 3000);
-                          } else {
-                            alert(json.error || 'Erreur lors du rechargement des crédits.');
-                          }
-                        } catch {
-                          alert('Erreur réseau lors du rechargement des crédits.');
-                        }
-                      }}
-                      style={{
-                        padding: '0.5rem 1rem', borderRadius: '8px', border: 'none',
-                        background: 'rgba(34, 197, 94, 0.15)', color: '#4ade80',
-                        fontSize: '0.8rem', fontWeight: '700', cursor: 'pointer'
-                      }}
-                    >
-                      + Recharger
-                    </button>
+                    <span style={{
+                      padding: '0.4rem 0.75rem', borderRadius: '8px',
+                      background: 'rgba(59, 130, 246, 0.1)', color: '#93c5fd',
+                      fontSize: '0.72rem', fontWeight: '700'
+                    }}>
+                      Recharge autonome Mobile Money
+                    </span>
                   </div>
                 </div>
               ))}
