@@ -154,7 +154,7 @@ export default function AgenceRejoindrePage() {
                 Inscription enregistrée !
               </h2>
               <p style={{ fontSize: '0.88rem', color: '#cbd5e1', margin: '0 0 0.75rem', lineHeight: 1.6 }}>
-                Votre agence <strong>« {agencyName} »</strong> a bien été enregistrée et est en cours de validation par notre équipe Super Admin.
+                Votre agence <strong>« {agencyName} »</strong> a bien été enregistrée et est en cours de validation par notre équipe Mon Colis.
               </p>
               <div style={{
                 background: 'rgba(16,185,129,0.1)',

@@ -710,7 +710,7 @@ export default function MobilePackageDetailSheet({
                 Poser une réclamation
               </h3>
               <p style={{ margin: '0 0 1rem', fontSize: '0.8rem', color: textSecondary, lineHeight: 1.4 }}>
-                Cette action bloque immédiatement le retrait du colis au point relais. Le litige sera arbitré par le Super Admin.
+                Cette action bloque immédiatement le retrait du colis au point relais. Le litige sera arbitr� par l'�quipe Mon Colis.
               </p>
 
               {claimError && (

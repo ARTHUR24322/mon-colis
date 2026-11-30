@@ -29,7 +29,7 @@ export default function DecouvrirPage() {
     },
     {
       q: 'Que se passe-t-il si un colis est endommagé ou contesté ?',
-      a: 'Le point relais peut refuser le colis avec motif obligatoire (le livreur est immédiatement notifié pour le récupérer). De plus, le vendeur peut poser une réclamation en un clic depuis son smartphone, ce qui bloque instantanément le retrait par l\'acheteur jusqu\'à arbitrage du Super Admin.'
+      a: 'Le point relais peut refuser le colis avec motif obligatoire (le livreur est immédiatement notifié pour le récupérer). De plus, le vendeur peut poser une réclamation en un clic depuis son smartphone, ce qui bloque instantanément le retrait par l\'acheteur jusqu\'à traitement par l\'équipe Mon Colis.'
     },
     {
       q: 'Dans quelles communes de Kinshasa opérez-vous ?',
