@@ -41,6 +41,42 @@ export async function POST(request: NextRequest) {
 
     const { data: rch } = await query.maybeSingle();
     if (!rch) {
+      // Vérifier si c'est un paiement d'abonnement entrepôt (WH-...)
+      if (merchantTransactionId.startsWith('WH-')) {
+        const { data: tx } = await supabaseAdmin
+          .from('transactions')
+          .select('id, status, notify_token, aggregator_ref, payment_token, notes')
+          .ilike('notes', `%REF:${merchantTransactionId}%`)
+          .maybeSingle();
+
+        if (!tx) return NextResponse.json({ received: true, ignored: true }, { status: 200 });
+        if (tx.status === 'SUCCESS') return NextResponse.json({ received: true, alreadyProcessed: true }, { status: 200 });
+        if (!verifyCinetPayNotifyToken(tx.notify_token, notifyToken)) {
+          return NextResponse.json({ error: 'Token invalide.' }, { status: 401 });
+        }
+
+        const lookupId = transactionId || tx.aggregator_ref || paymentToken || tx.payment_token;
+        if (!lookupId) return NextResponse.json({ error: 'Référence manquante.' }, { status: 400 });
+
+        const statusRes = await getCinetPayPaymentStatus(lookupId);
+        if (statusRes.ok && statusRes.status === 'SUCCESS') {
+          await supabaseAdmin
+            .from('transactions')
+            .update({ status: 'SUCCESS', webhook_verified: true })
+            .eq('id', tx.id)
+            .eq('status', 'PENDING');
+
+          const subMatch = String(tx.notes || '').match(/WH_SUB:([^|]+)/);
+          if (subMatch?.[1]) {
+            await supabaseAdmin
+              .from('vendor_storage_subscriptions')
+              .update({ status: 'ACTIVE' })
+              .eq('id', subMatch[1]);
+          }
+        }
+        return NextResponse.json({ received: true, status: statusRes.status }, { status: 200 });
+      }
+
       return NextResponse.json({ received: true, ignored: true }, { status: 200 });
     }
 

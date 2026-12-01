@@ -3,10 +3,12 @@
  * Gestion des abonnements de stockage côté vendeur.
  * Réservation atomique (Bug 2.1) et parcours demande -> réservé -> acceptation agence.
  */
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session-server';
 import { supabaseAdmin as supabase } from '@/utils/supabase/admin';
 import { fulfillmentService } from '@/lib/fulfillment-service';
+import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
 
 export async function GET(req: NextRequest) {
   try {
@@ -122,7 +124,69 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
 
-    return NextResponse.json(result);
+    // Initier le paiement CinetPay si configuré
+    let paymentUrl: string | null = null;
+    if (isCinetPayConfigured()) {
+      try {
+        const subId = (result as { subscription?: { id?: string }; subscription_id?: string }).subscription?.id
+          || (result as { subscription_id?: string }).subscription_id;
+        const { data: space } = await supabase
+          .from('agency_storage_spaces')
+          .select('agency_id, monthly_price_usd, title')
+          .eq('id', storageSpaceId)
+          .maybeSingle();
+
+        const { data: sys } = await supabase
+          .from('system_settings')
+          .select('exchange_rate')
+          .eq('id', 'global')
+          .maybeSingle();
+
+        const rate = Number(sys?.exchange_rate ?? 2400);
+        const totalUsd = Number(space?.monthly_price_usd ?? 10) * (parseInt(slotsCount, 10) || 1) * (parseInt(months, 10) || 1);
+        const allowUsd = process.env.CINETPAY_ALLOW_USD === 'true';
+        const cinetCurrency: 'CDF' | 'USD' = allowUsd ? 'USD' : 'CDF';
+        const cinetAmount = cinetCurrency === 'CDF' ? Math.round(totalUsd * rate) : totalUsd;
+        const refCode = `WH-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+        const appOrigin = process.env.APP_URL || req.nextUrl.origin;
+
+        const cp = await createCinetPayPayment({
+          merchantTransactionId: refCode,
+          amount: cinetAmount,
+          currency: cinetCurrency,
+          designation: `Location entrepot ${space?.title || ''} (${refCode})`,
+          successUrl: `${appOrigin}/dashboard/vendeur?warehouseRef=${refCode}`,
+          failedUrl: `${appOrigin}/dashboard/vendeur?warehouseRef=${refCode}&status=failed`,
+          notifyUrl: `${appOrigin}/api/payments/cinetpay/webhook`,
+          clientFirstName: session.name || 'Vendeur',
+        });
+
+        if (cp.ok && cp.paymentUrl) {
+          paymentUrl = cp.paymentUrl;
+          await supabase.from('transactions').insert({
+            type: 'PREPAYMENT',
+            status: 'PENDING',
+            amount_usd: totalUsd,
+            amount_fc: Math.round(totalUsd * rate),
+            exchange_rate: rate,
+            from_type: 'vendor',
+            from_id: vendorId,
+            to_type: 'agency',
+            to_id: space?.agency_id || null,
+            aggregator_name: 'cinetpay',
+            aggregator_ref: cp.transactionId || refCode,
+            notify_token: cp.notifyToken || null,
+            payment_token: cp.paymentToken || null,
+            payment_url: cp.paymentUrl,
+            notes: `WH_SUB:${subId || ''}|REF:${refCode}`,
+          });
+        }
+      } catch (cpErr) {
+        console.warn('[POST /api/vendor/warehouse/subscriptions] CinetPay non-bloquant:', cpErr);
+      }
+    }
+
+    return NextResponse.json({ ...result, paymentUrl });
   } catch (err: any) {
     console.error('[POST /api/vendor/warehouse/subscriptions]', err);
     return NextResponse.json({ error: 'Erreur interne du serveur.' }, { status: 500 });

@@ -276,7 +276,12 @@ export default function VendorWarehouseTab({ vendorId, isDark = true }: VendorWa
       });
       const d = await res.json();
       if (res.ok && d.success) {
-        showToast('Demande envoyée à l\'agence');
+        if (d.paymentUrl) {
+          showToast('Redirection vers CinetPay pour le paiement...');
+          window.open(d.paymentUrl, '_blank', 'noopener,noreferrer');
+        } else {
+          showToast('Demande envoyée à l\'agence');
+        }
         setSelectedSpaceForSub(null);
         setSubSlotsCount(1);
         setSubMonths(1);
