@@ -204,10 +204,16 @@ export async function POST(request: NextRequest) {
             })
             .eq('id', inserted.id);
         } else {
-          console.warn('[CinetPay] Échec initiation:', cpRes.message);
+          await supabaseAdmin.from('drop_point_recharges').delete().eq('id', inserted.id);
+          return NextResponse.json(
+            { error: `CinetPay: ${cpRes.message || 'Impossible de créer la transaction.'}` },
+            { status: 502 }
+          );
         }
-      } catch (cpErr) {
-        console.warn('[CinetPay] Erreur réseau initiation (mode attente conservé):', cpErr);
+      } catch (cpErr: unknown) {
+        await supabaseAdmin.from('drop_point_recharges').delete().eq('id', inserted.id);
+        const msg = cpErr instanceof Error ? cpErr.message : 'Erreur de connexion à CinetPay.';
+        return NextResponse.json({ error: `CinetPay: ${msg}` }, { status: 502 });
       }
     }
 

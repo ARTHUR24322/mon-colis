@@ -29,6 +29,7 @@ export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: P
   const [minRechargeUsd, setMinRechargeUsd] = useState('10');
   const [minRechargeFc, setMinRechargeFc] = useState('20000');
   const [creditsPerPackage, setCreditsPerPackage] = useState('1');
+  const [exchangeRate, setExchangeRate] = useState(2400);
   const [saving, setSaving] = useState(false);
 
   const [recharges, setRecharges] = useState<PendingRecharge[]>([]);
@@ -49,6 +50,7 @@ export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: P
         setMinRechargeUsd(String(p.minRechargeUsd ?? 10));
         setMinRechargeFc(String(p.minRechargeFc ?? 20000));
         setCreditsPerPackage(String(p.creditsPerPackage ?? 1));
+        setExchangeRate(Number(p.exchangeRate ?? 2400));
       }
       if (rRes.ok) {
         const r = await rRes.json();
@@ -125,33 +127,76 @@ export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: P
 
   const pendingCount = recharges.filter((r) => r.status === 'PENDING').length;
 
+  const usdVal = parseFloat(creditPriceUsd) || 0;
+  const fcVal = parseFloat(creditPriceFc) || 0;
+  const minUsdVal = parseFloat(minRechargeUsd) || 10;
+  const minFcVal = parseFloat(minRechargeFc) || 20000;
+  const perPkg = parseInt(creditsPerPackage, 10) || 1;
+  const creditsForMinUsd = usdVal > 0 ? Math.floor(minUsdVal / usdVal) : 0;
+  const creditsForMinFc = fcVal > 0 ? Math.floor(minFcVal / fcVal) : 0;
+
+  const handleUsdPriceChange = (val: string) => {
+    setCreditPriceUsd(val);
+    const num = parseFloat(val);
+    if (!Number.isNaN(num) && num > 0) {
+      setCreditPriceFc(String(Math.round(num * exchangeRate)));
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.5rem' }}>
       {/* Bloc 1 : Tarification des crédits */}
       <form
         onSubmit={handleSavePricing}
         style={{
-          background: 'rgba(255,255,255,0.03)',
-          border: '1px solid rgba(255,255,255,0.08)',
-          borderRadius: '14px',
-          padding: '1.25rem',
+          background: 'linear-gradient(135deg, rgba(249,115,22,0.06), rgba(15,23,42,0.7))',
+          border: '1px solid rgba(249,115,22,0.22)',
+          borderRadius: '16px',
+          padding: '1.35rem',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.9rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Coins size={18} color="#f97316" />
-            <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800 }}>
-              Tarification des Crédits Points Relais
-            </h3>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <div style={{
+              width: '34px', height: '34px', borderRadius: '10px',
+              background: 'rgba(249,115,22,0.16)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <Coins size={18} color="#f97316" />
+            </div>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#fff' }}>
+                Tarification des Crédits Points Relais
+              </h3>
+              <p style={{ margin: 0, fontSize: '0.73rem', color: '#94a3b8' }}>
+                Taux de change actif : 1 $ = {exchangeRate.toLocaleString('fr-FR')} FC
+              </p>
+            </div>
           </div>
-          <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-            Les agents rechargent eux-mêmes par Mobile Money selon ces tarifs
-          </span>
+
+          {/* Presets rapides */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>Tarifs rapides :</span>
+            {[0.25, 0.5, 1].map((preset) => (
+              <button
+                type="button"
+                key={preset}
+                onClick={() => handleUsdPriceChange(String(preset))}
+                style={{
+                  padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800,
+                  background: usdVal === preset ? '#f97316' : 'rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  color: '#fff',
+                }}
+              >
+                {preset} $ / crédit
+              </button>
+            ))}
+          </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '0.72rem', color: '#94a3b8', marginBottom: '4px' }}>
+            <label style={{ display: 'block', fontSize: '0.72rem', color: '#cbd5e1', fontWeight: 700, marginBottom: '4px' }}>
               Valeur 1 crédit (USD)
             </label>
             <input
@@ -159,11 +204,11 @@ export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: P
               step="0.01"
               min="0.01"
               value={creditPriceUsd}
-              onChange={(e) => setCreditPriceUsd(e.target.value)}
+              onChange={(e) => handleUsdPriceChange(e.target.value)}
               style={{
                 width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px',
-                background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                color: '#fff', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box',
+                background: 'rgba(15,23,42,0.8)', border: '1px solid rgba(255,255,255,0.12)',
+                color: '#fff', fontSize: '0.9rem', fontWeight: 800, boxSizing: 'border-box',
               }}
             />
           </div>
@@ -241,7 +286,18 @@ export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: P
           </div>
         </div>
 
-        <div style={{ marginTop: '0.9rem', display: 'flex', justifyContent: 'flex-end' }}>
+        {/* Aperçu en direct */}
+        <div style={{
+          marginTop: '0.9rem', padding: '0.7rem 0.9rem', borderRadius: '10px',
+          background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem',
+          fontSize: '0.76rem', color: '#cbd5e1',
+        }}>
+          <div>
+            Aperçu : Pour <strong style={{ color: '#fff' }}>{minUsdVal} $</strong> → <strong style={{ color: '#4ade80' }}>{creditsForMinUsd} crédits</strong>
+            {' '}• Pour <strong style={{ color: '#fff' }}>{minFcVal.toLocaleString('fr-FR')} FC</strong> → <strong style={{ color: '#4ade80' }}>{creditsForMinFc} crédits</strong>
+            {' '}• Coût/colis : <strong style={{ color: '#fb923c' }}>{(usdVal * perPkg).toFixed(2)} $</strong>
+          </div>
           <button
             type="submit"
             disabled={saving}
