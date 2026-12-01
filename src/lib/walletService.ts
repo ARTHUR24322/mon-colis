@@ -6,6 +6,7 @@
  * Prêt à brancher un agrégateur de paiement ultérieurement.
  */
 import { supabaseAdmin } from '@/utils/supabase/admin';
+import { incrementAgencyCommissionDebt } from '@/lib/agencyCommissionCap';
 
 // ─── Types ───────────────────────────────────────────────────
 
@@ -215,6 +216,7 @@ export async function settleDelivery(params: DeliverySettlementParams): Promise<
       adjustWallet('vendor',   vendorId,                               vendorAmount,     vendorAmountFc,  vendorAmount),
       adjustWallet('agency',   agencyId,                               netAgency,        agencyAmountFc,  netAgency),
       adjustWallet('moncolis', '00000000-0000-0000-0000-000000000000', commissionAmount, commissionFc,    commissionAmount),
+      incrementAgencyCommissionDebt(agencyId, commissionAmount),
     ]);
 
     // ── Marquer le colis vendor_paid = true ──────────────────

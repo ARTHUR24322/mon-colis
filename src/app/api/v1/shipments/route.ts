@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { requireDeveloperApiKey } from '@/lib/developerApiAuth';
 import { agencyCoversCommune, estimateDeliveryPrice } from '@/lib/deliveryPricing';
+import { isAgencyCommissionCapReached } from '@/lib/agencyCommissionCap';
 
 const shipmentSchema = z.object({
   clientName: z.string().trim().min(2, 'Nom du destinataire requis.').max(100),
@@ -40,6 +41,7 @@ export async function POST(request: NextRequest) {
       .select(`
         id, status, coverage_zones, commune_prices,
         price_per_km, price_per_kg, taux_fc, max_weight_kg, devise_grille,
+        commission_debt_usd, commission_cap_usd,
         profile:profiles!id(name)
       `);
 
@@ -50,6 +52,7 @@ export async function POST(request: NextRequest) {
     const candidateAgencies = agencies.filter((ag) => {
       const statusUpper = String(ag.status || 'APPROVED').toUpperCase().trim();
       if (['SUSPENDED', 'REJECTED', 'PENDING'].includes(statusUpper)) return false;
+      if (isAgencyCommissionCapReached(ag)) return false;
       const maxWeight = ag.max_weight_kg ? Number(ag.max_weight_kg) : 50;
       if (input.weight > maxWeight) return false;
       return agencyCoversCommune(ag, input.clientCommune);

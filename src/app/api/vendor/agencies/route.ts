@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session-server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { isSameCommune } from '@/utils/kinshasa';
+import { isAgencyCommissionCapReached } from '@/lib/agencyCommissionCap';
 
 export async function GET(request: NextRequest) {
   try {
@@ -31,6 +32,8 @@ export async function GET(request: NextRequest) {
         id,
         status,
         onboarding_completed,
+        commission_debt_usd,
+        commission_cap_usd,
         commercial_name,
         logo_url,
         coverage_zones,
@@ -88,6 +91,11 @@ function processAgencies(agencies: any[], commune: string, poids: number) {
 
       // Tant que l'agence n'a pas terminé son dossier d'onboarding, elle reste invisible aux vendeurs
       if (ag.onboarding_completed === false) {
+        return null;
+      }
+
+      // Bloquer si le plafond de commission (50 $) est atteint
+      if (isAgencyCommissionCapReached(ag)) {
         return null;
       }
 

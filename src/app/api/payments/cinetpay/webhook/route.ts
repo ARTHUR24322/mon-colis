@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getCinetPayPaymentStatus, verifyCinetPayNotifyToken } from '@/lib/cinetpay';
 import { completeDropPointRecharge } from '@/lib/dropPointRechargeSettlement';
+import { completeAgencyCommissionPayment } from '@/lib/agencyCommissionCap';
 
 export async function POST(request: NextRequest) {
   try {
@@ -73,6 +74,33 @@ export async function POST(request: NextRequest) {
               .update({ status: 'ACTIVE' })
               .eq('id', subMatch[1]);
           }
+        }
+        return NextResponse.json({ received: true, status: statusRes.status }, { status: 200 });
+      }
+
+      // Vérifier si c'est un règlement de commission agence (COMM-...)
+      if (merchantTransactionId.startsWith('COMM-')) {
+        const { data: commPay } = await supabaseAdmin
+          .from('agency_commission_payments')
+          .select('id, status, notify_token, aggregator_ref, payment_token')
+          .eq('reference_code', merchantTransactionId)
+          .maybeSingle();
+
+        if (!commPay) return NextResponse.json({ received: true, ignored: true }, { status: 200 });
+        if (commPay.status === 'COMPLETED') return NextResponse.json({ received: true, alreadyProcessed: true }, { status: 200 });
+        if (!verifyCinetPayNotifyToken(commPay.notify_token, notifyToken)) {
+          return NextResponse.json({ error: 'Token invalide.' }, { status: 401 });
+        }
+
+        const lookupId = transactionId || commPay.aggregator_ref || paymentToken || commPay.payment_token;
+        if (!lookupId) return NextResponse.json({ error: 'Référence manquante.' }, { status: 400 });
+
+        const statusRes = await getCinetPayPaymentStatus(lookupId);
+        if (statusRes.ok && statusRes.status === 'SUCCESS') {
+          await completeAgencyCommissionPayment({
+            paymentId: commPay.id,
+            actorName: 'CinetPay Webhook',
+          });
         }
         return NextResponse.json({ received: true, status: statusRes.status }, { status: 200 });
       }

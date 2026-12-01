@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session-server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { fulfillmentService } from '@/lib/fulfillment-service';
+import { isAgencyCommissionCapReached } from '@/lib/agencyCommissionCap';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Calcul du prix de livraison
@@ -138,7 +139,7 @@ export async function POST(
       const [agencyRes, sysRes] = await Promise.all([
         supabaseAdmin
           .from('agencies')
-          .select('commune_prices, price_per_km, price_per_kg, address, devise_grille, taux_fc')
+          .select('commune_prices, price_per_km, price_per_kg, address, devise_grille, taux_fc, commission_debt_usd, commission_cap_usd')
           .eq('id', targetAgencyId)
           .maybeSingle(),
         supabaseAdmin
@@ -149,6 +150,14 @@ export async function POST(
       ]);
 
       const agencyData = agencyRes.data;
+      if (agencyData && isAgencyCommissionCapReached(agencyData)) {
+        return NextResponse.json(
+          {
+            error: `Plafond de commission atteint (${Number(agencyData.commission_debt_usd ?? 50).toFixed(2)} $ / ${Number(agencyData.commission_cap_usd ?? 50).toFixed(2)} $). Veuillez régler votre commission via CinetPay dans l'onglet Versements avant d'accepter de nouvelles commandes.`,
+          },
+          { status: 403 }
+        );
+      }
       const systemRate = sysRes.data?.exchange_rate || 2400;
       const tauxChange = agencyData?.taux_fc || systemRate;
 
