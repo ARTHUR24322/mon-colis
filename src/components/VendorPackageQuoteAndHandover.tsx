@@ -6,6 +6,7 @@ import {
   AlertTriangle, RefreshCw, Lock, QrCode, ArrowRight, X, Star, MapPin
 } from 'lucide-react';
 import { ColisItem } from '@/lib/data-service';
+import QRCodeImage from '@/components/QRCodeImage';
 
 interface AgencyOption {
   id: string;
@@ -237,8 +238,6 @@ export default function VendorPackageQuoteAndHandover({
     quoteId: quote?.id,
     vendeurId: colis.vendeurId,
   });
-
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrPayload)}`;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', marginBottom: '1rem' }}>
@@ -530,10 +529,11 @@ export default function VendorPackageQuoteAndHandover({
                 marginBottom: '0.6rem', boxShadow: '0 4px 14px rgba(0,0,0,0.4)',
               }}
             >
-              <img
-                src={qrImageUrl}
+              <QRCodeImage
+                data={qrPayload}
+                size={130}
+                margin={1}
                 alt="QR Code Remise"
-                style={{ width: '130px', height: '130px', display: 'block' }}
               />
             </div>
 
@@ -596,10 +596,11 @@ export default function VendorPackageQuoteAndHandover({
               background: '#fff', padding: '12px', borderRadius: '16px', display: 'inline-block',
               marginBottom: '1rem', boxShadow: '0 0 30px rgba(74,222,128,0.2)',
             }}>
-              <img
-                src={qrImageUrl}
+              <QRCodeImage
+                data={qrPayload}
+                size={220}
+                margin={1}
                 alt="QR Code Remise"
-                style={{ width: '220px', height: '220px', display: 'block' }}
               />
             </div>
 

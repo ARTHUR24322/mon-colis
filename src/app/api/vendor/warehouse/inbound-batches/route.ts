@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session-server';
 import { supabaseAdmin as supabase } from '@/utils/supabase/admin';
+import { generateQrDataUrl } from '@/lib/qrCode';
 import crypto from 'crypto';
 
 export async function GET(req: NextRequest) {
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest) {
       (profs || []).forEach(p => agencyMap.set(p.id, p.name || 'Agence'));
     }
 
-    const enrichedBatches = rawBatches.map(b => {
+    const enrichedBatches = await Promise.all(rawBatches.map(async b => {
       const qrPayload = JSON.stringify({
         type: 'INBOUND_BATCH',
         batchId: b.id,
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
         token: b.qr_token
       });
 
-      const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(qrPayload)}`;
+      const qrImageUrl = await generateQrDataUrl(qrPayload, { width: 260, margin: 2 });
 
       return {
         id: b.id,
@@ -69,7 +70,7 @@ export async function GET(req: NextRequest) {
         notes: b.notes,
         createdAt: b.created_at
       };
-    });
+    }));
 
     return NextResponse.json({ batches: enrichedBatches });
   } catch (err: any) {
@@ -238,7 +239,7 @@ export async function POST(req: NextRequest) {
       token: created.qr_token
     });
 
-    const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(qrPayload)}`;
+    const qrImageUrl = await generateQrDataUrl(qrPayload, { width: 260, margin: 2 });
 
     return NextResponse.json({
       success: true,

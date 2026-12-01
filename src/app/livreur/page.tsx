@@ -16,6 +16,7 @@ import { saveOfflineData, getOfflineData, sanitizePackagesForOffline } from '@/l
 import { useCurrency } from '@/components/CurrencyContext';
 import CurrencyToggle from '@/components/CurrencyToggle';
 import QRScanner from '@/components/QRScanner';
+import QRCodeImage from '@/components/QRCodeImage';
 import OfflineBanner from '@/components/mobile/OfflineBanner';
 
 // Composants Design System Mobile
@@ -80,7 +81,7 @@ function playNotificationChime() {
   if (typeof navigator !== 'undefined' && navigator.vibrate) {
     try {
       navigator.vibrate([150, 75, 150]);
-    } catch {}
+    } catch { }
   }
 }
 
@@ -175,14 +176,14 @@ export default function LivreurPage() {
 
     try {
       const all = await dataService.getPackagesForDriver(drv.id);
-      
+
       // Stockage local sécurisé : élimination stricte de tout code OTP et code de retrait
       const sanitized = sanitizePackagesForOffline(all);
       saveOfflineData(drv.id, 'livreur_courses', sanitized);
 
-      const activeNow = all.filter(c => 
-        c.status === 'En transit' || 
-        c.status === 'Déposé en point relais' || 
+      const activeNow = all.filter(c =>
+        c.status === 'En transit' ||
+        c.status === 'Déposé en point relais' ||
         c.status === 'En attente de collecte'
       ).length;
 
@@ -191,7 +192,7 @@ export default function LivreurPage() {
         if (activeNow > previousCoursesCountRef.current) {
           playNotificationChime();
           if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-            try { navigator.vibrate([250, 100, 250]); } catch {}
+            try { navigator.vibrate([250, 100, 250]); } catch { }
           }
           showToast('🔔 Nouvelle course assignée par votre agence !');
         }
@@ -804,8 +805,8 @@ export default function LivreurPage() {
               {!isOnline
                 ? 'Dépôt indisponible hors-ligne'
                 : qrLoading
-                ? 'Génération...'
-                : `Générer QR Dépôt Agence (${formatPrice(cashCollected)})`}
+                  ? 'Génération...'
+                  : `Générer QR Dépôt Agence (${formatPrice(cashCollected)})`}
             </button>
           ) : (
             <div style={{ textAlign: 'center', padding: '1.5rem', color: '#64748b', fontSize: '0.85rem' }}>
@@ -835,10 +836,11 @@ export default function LivreurPage() {
 
                 {/* QR Code */}
                 <div style={{ background: '#fff', padding: '1rem', borderRadius: '16px', display: 'inline-block', marginBottom: '0.85rem' }}>
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(qrData.qrToken)}&margin=10`}
+                  <QRCodeImage
+                    data={qrData.qrToken}
+                    size={190}
+                    margin={2}
                     alt="QR Remise Caisse"
-                    style={{ width: '190px', height: '190px', display: 'block' }}
                   />
                 </div>
 
@@ -1003,7 +1005,7 @@ export default function LivreurPage() {
                   onScanSuccess={(decodedText) => {
                     handleVerifyAgent(decodedText);
                   }}
-                  onScanFailure={() => {}}
+                  onScanFailure={() => { }}
                 />
               </div>
             )}

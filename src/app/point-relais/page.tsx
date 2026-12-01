@@ -15,6 +15,7 @@ import { useOnlineStatus } from '@/lib/use-online-status';
 import { saveOfflineData, getOfflineData, sanitizePackagesForOffline } from '@/lib/offline-storage';
 import { useCurrency } from '@/components/CurrencyContext';
 import QRScanner from '@/components/QRScanner';
+import QRCodeImage from '@/components/QRCodeImage';
 import OfflineBanner from '@/components/mobile/OfflineBanner';
 import DropPointRechargeModal from '@/components/point-relais/DropPointRechargeModal';
 
@@ -1731,10 +1732,11 @@ export default function PointRelaisPage() {
                   ? agent.agentNumber
                   : (agent?.dropPointId || 'dp-1');
                 return (
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrVal)}`}
+                  <QRCodeImage
+                    data={qrVal}
+                    size={180}
+                    margin={2}
                     alt="QR Code Point Relais"
-                    style={{ width: '180px', height: '180px', display: 'block' }}
                   />
                 );
               })()}

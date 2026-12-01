@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session-server';
 import { supabaseAdmin as supabase } from '@/utils/supabase/admin';
+import { generateQrDataUrl } from '@/lib/qrCode';
 
 export async function GET(req: NextRequest) {
   try {
@@ -205,7 +206,7 @@ export async function POST(req: NextRequest) {
       date: new Date().toISOString()
     });
 
-    const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(qrPayload)}&margin=10`;
+    const qrImageUrl = await generateQrDataUrl(qrPayload, { width: 400, margin: 2 });
 
     return NextResponse.json({
       success: true,

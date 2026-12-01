@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useRef } from 'react';
-import { X, Download, Printer, ShieldCheck, QrCode } from 'lucide-react';
+import { X, Download, Printer, ShieldCheck } from 'lucide-react';
+import QRCodeImage from '@/components/QRCodeImage';
+import { generateQrDataUrl } from '@/lib/qrCode';
 
 interface QRCodeModalProps {
   isOpen: boolean;
@@ -24,8 +26,6 @@ export default function QRCodeModal({ isOpen, onClose, dropPoint }: QRCodeModalP
 
   const displayCode = dropPoint.code || dropPoint.id;
   const qrData = dropPoint.qrToken || `MCL-DP-${displayCode}`;
-  // Générer une image QR code via l'API standard haute résolution (encodage QR vectoriel)
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(qrData)}&margin=10`;
 
   const handlePrint = () => {
     window.print();
@@ -33,18 +33,15 @@ export default function QRCodeModal({ isOpen, onClose, dropPoint }: QRCodeModalP
 
   const handleDownload = async () => {
     try {
-      const response = await fetch(qrImageUrl);
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
+      const dataUrl = await generateQrDataUrl(qrData, { width: 400, margin: 2 });
       const a = document.createElement('a');
-      a.href = url;
+      a.href = dataUrl;
       a.download = `QR_${displayCode}_${dropPoint.name.replace(/\s+/g, '_')}.png`;
       document.body.appendChild(a);
       a.click();
-      window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-    } catch {
-      window.open(qrImageUrl, '_blank');
+    } catch (err) {
+      console.error('Erreur téléchargement QR Code:', err);
     }
   };
 
@@ -96,11 +93,13 @@ export default function QRCodeModal({ isOpen, onClose, dropPoint }: QRCodeModalP
             display: 'inline-block', padding: '0.5rem', background: '#f8fafc',
             border: '2px solid #e2e8f0', borderRadius: '12px', marginBottom: '0.8rem'
           }}>
-            {/* Image QR Code officielle */}
-            <img
-              src={qrImageUrl}
+            {/* Image QR Code officielle (générée localement) */}
+            <QRCodeImage
+              data={qrData}
+              size={220}
+              margin={2}
               alt={`QR Code ${displayCode}`}
-              style={{ width: '220px', height: '220px', display: 'block', margin: '0 auto' }}
+              style={{ margin: '0 auto' }}
             />
           </div>
 

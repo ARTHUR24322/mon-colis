@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session-server';
 import { supabaseAdmin as supabase } from '@/utils/supabase/admin';
+import { generateQrDataUrl } from '@/lib/qrCode';
 
 export async function POST(request: NextRequest) {
   try {
@@ -206,7 +207,7 @@ export async function GET() {
 
     // Normalisation des statuts explicites demandés :
     // 'en_attente' | 'qr_genere' | 'confirme' | 'expire' | 'annule'
-    const enriched = (requests ?? []).map(r => {
+    const enriched = await Promise.all((requests ?? []).map(async r => {
       let explicitStatus: 'en_attente' | 'qr_genere' | 'confirme' | 'expire' | 'annule' = 'en_attente';
       let code: string | null = null;
       let expiresAt: string | null = null;
@@ -254,7 +255,7 @@ export async function GET() {
       }) : null;
 
       const qrImageUrl = qrPayload
-        ? `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(qrPayload)}`
+        ? await generateQrDataUrl(qrPayload, { width: 260, margin: 2 })
         : null;
 
       return {
@@ -273,7 +274,7 @@ export async function GET() {
         createdAt: r.created_at,
         resolvedAt: r.resolved_at,
       };
-    });
+    }));
 
     return NextResponse.json({ requests: enriched });
   } catch (err) {
