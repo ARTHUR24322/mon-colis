@@ -15,7 +15,7 @@ import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
 const rechargeSchema = z.object({
   currency: z.enum(['USD', 'FC']),
   amount: z.number().positive('Le montant doit être positif.'),
-  paymentMethod: z.enum(['mpesa', 'airtel_money', 'orange_money', 'mtn_momo'], {
+  paymentMethod: z.enum(['mpesa', 'airtel_money', 'orange_money'], {
     message: 'Opérateur Mobile Money invalide.',
   }),
   phoneNumber: z

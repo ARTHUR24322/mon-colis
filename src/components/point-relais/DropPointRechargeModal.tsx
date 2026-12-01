@@ -35,7 +35,6 @@ const OPERATORS = [
   { id: 'mpesa', label: 'M-Pesa', sub: 'Vodacom RDC', color: '#ef4444' },
   { id: 'airtel_money', label: 'Airtel Money', sub: 'Airtel RDC', color: '#dc2626' },
   { id: 'orange_money', label: 'Orange Money', sub: 'Orange RDC', color: '#f97316' },
-  { id: 'mtn_momo', label: 'MTN MoMo', sub: 'Mobile Money', color: '#eab308' },
 ] as const;
 
 const USD_PRESETS = [10, 25, 50, 100];
@@ -54,7 +53,7 @@ export default function DropPointRechargeModal({ isOpen, onClose, currentCredits
   const [recharges, setRecharges] = useState<RechargeHistoryItem[]>([]);
   const [currency, setCurrency] = useState<'USD' | 'FC'>('USD');
   const [amount, setAmount] = useState<string>('10');
-  const [paymentMethod, setPaymentMethod] = useState<'mpesa' | 'airtel_money' | 'orange_money' | 'mtn_momo'>('mpesa');
+  const [paymentMethod, setPaymentMethod] = useState<'mpesa' | 'airtel_money' | 'orange_money'>('mpesa');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
