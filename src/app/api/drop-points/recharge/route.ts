@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { getSession } from '@/lib/session-server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { rateLimit } from '@/lib/rateLimit';
+import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
 
 const rechargeSchema = z.object({
   currency: z.enum(['USD', 'FC']),
@@ -27,7 +28,7 @@ const rechargeSchema = z.object({
 async function getPricingConfig() {
   const { data } = await supabaseAdmin
     .from('system_settings')
-    .select('credit_price_usd, credit_price_fc, min_recharge_usd, min_recharge_fc, credits_per_package')
+    .select('credit_price_usd, credit_price_fc, min_recharge_usd, min_recharge_fc, credits_per_package, exchange_rate')
     .eq('id', 'global')
     .maybeSingle();
 
@@ -37,6 +38,7 @@ async function getPricingConfig() {
     minRechargeUsd: Math.max(10, Number(data?.min_recharge_usd ?? 10)),
     minRechargeFc: Math.max(20000, Number(data?.min_recharge_fc ?? 20000)),
     creditsPerPackage: Number(data?.credits_per_package ?? 1),
+    exchangeRate: Number(data?.exchange_rate ?? 2400),
   };
 }
 
@@ -165,7 +167,51 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Erreur lors de la création de la demande.' }, { status: 500 });
     }
 
-    // Notifier l'équipe Mon Colis (en attendant le webhook agrégateur automatique)
+    // Initier le paiement CinetPay si configuré
+    let paymentUrl: string | null = null;
+    if (isCinetPayConfigured()) {
+      const allowUsd = process.env.CINETPAY_ALLOW_USD === 'true';
+      const cinetCurrency: 'CDF' | 'USD' = currency === 'USD' && allowUsd ? 'USD' : 'CDF';
+      const cinetAmount =
+        currency === 'USD' && cinetCurrency === 'CDF'
+          ? Math.round(amount * pricing.exchangeRate)
+          : amount;
+
+      const appOrigin = process.env.APP_URL || request.nextUrl.origin;
+      try {
+        const cpRes = await createCinetPayPayment({
+          merchantTransactionId: referenceCode,
+          amount: cinetAmount,
+          currency: cinetCurrency,
+          designation: `Recharge ${creditsGranted} credits Point Relais (${referenceCode})`,
+          successUrl: `${appOrigin}/point-relais?rechargeRef=${referenceCode}`,
+          failedUrl: `${appOrigin}/point-relais?rechargeRef=${referenceCode}&status=failed`,
+          notifyUrl: `${appOrigin}/api/payments/cinetpay/webhook`,
+          clientPhoneNumber: phoneNumber,
+          clientFirstName: session.name || 'Agent',
+        });
+
+        if (cpRes.ok && cpRes.paymentUrl) {
+          paymentUrl = cpRes.paymentUrl;
+          await supabaseAdmin
+            .from('drop_point_recharges')
+            .update({
+              aggregator_name: 'cinetpay',
+              aggregator_ref: cpRes.transactionId || null,
+              notify_token: cpRes.notifyToken || null,
+              payment_token: cpRes.paymentToken || null,
+              payment_url: cpRes.paymentUrl,
+            })
+            .eq('id', inserted.id);
+        } else {
+          console.warn('[CinetPay] Échec initiation:', cpRes.message);
+        }
+      } catch (cpErr) {
+        console.warn('[CinetPay] Erreur réseau initiation (mode attente conservé):', cpErr);
+      }
+    }
+
+    // Notifier l'équipe Mon Colis
     await supabaseAdmin.from('notifications').insert({
       user_id: 'superadmin-master-id',
       type: 'INFO',
@@ -176,9 +222,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       recharge: inserted,
-      message:
-        `Demande ${referenceCode} enregistrée (${creditsGranted} crédits pour ${amount} ${currency}). ` +
-        'Le crédit sera activé automatiquement dès confirmation du paiement Mobile Money.',
+      paymentUrl,
+      message: paymentUrl
+        ? `Paiement ${referenceCode} prêt. Finalisez sur la page sécurisée CinetPay pour activer vos +${creditsGranted} crédits.`
+        : `Demande ${referenceCode} enregistrée (${creditsGranted} crédits pour ${amount} ${currency}). Le crédit sera activé dès confirmation.`,
     }, { status: 201 });
   } catch (err) {
     console.error('[POST /api/drop-points/recharge]', err);

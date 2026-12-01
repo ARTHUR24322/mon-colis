@@ -58,6 +58,8 @@ export default function DropPointRechargeModal({ isOpen, onClose, currentCredits
   const [phoneNumber, setPhoneNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
+  const [verifyingRef, setVerifyingRef] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -129,6 +131,7 @@ export default function DropPointRechargeModal({ isOpen, onClose, currentCredits
         setError(json.error || 'Erreur lors de la demande de recharge.');
       } else {
         setSuccessMsg(json.message);
+        setPaymentUrl(json.paymentUrl || null);
         if (json.recharge) {
           setRecharges((prev) => [json.recharge, ...prev]);
         }
@@ -138,6 +141,37 @@ export default function DropPointRechargeModal({ isOpen, onClose, currentCredits
       setError('Erreur réseau. Veuillez réessayer.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleVerify = async (referenceCode: string) => {
+    setVerifyingRef(referenceCode);
+    setError(null);
+    try {
+      const res = await fetch('/api/drop-points/recharge/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ referenceCode }),
+      });
+      const json = await res.json();
+      if (json.status === 'COMPLETED') {
+        setRecharges((prev) =>
+          prev.map((r) => (r.reference_code === referenceCode ? { ...r, status: 'COMPLETED' } : r))
+        );
+        setSuccessMsg(json.message);
+        onSuccess?.(json.message);
+      } else if (json.status === 'FAILED') {
+        setRecharges((prev) =>
+          prev.map((r) => (r.reference_code === referenceCode ? { ...r, status: 'FAILED' } : r))
+        );
+        setError(json.message);
+      } else {
+        setError(json.message || 'Paiement encore en attente.');
+      }
+    } catch {
+      setError('Erreur lors de la vérification.');
+    } finally {
+      setVerifyingRef(null);
     }
   };
 
@@ -209,7 +243,38 @@ export default function DropPointRechargeModal({ isOpen, onClose, currentCredits
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 {(['USD', 'FC'] as const).map((cur) => {
                   const active = currency === cur;
-                  return (
+                  const handleVerify = async (referenceCode: string) => {
+    setVerifyingRef(referenceCode);
+    setError(null);
+    try {
+      const res = await fetch('/api/drop-points/recharge/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ referenceCode }),
+      });
+      const json = await res.json();
+      if (json.status === 'COMPLETED') {
+        setRecharges((prev) =>
+          prev.map((r) => (r.reference_code === referenceCode ? { ...r, status: 'COMPLETED' } : r))
+        );
+        setSuccessMsg(json.message);
+        onSuccess?.(json.message);
+      } else if (json.status === 'FAILED') {
+        setRecharges((prev) =>
+          prev.map((r) => (r.reference_code === referenceCode ? { ...r, status: 'FAILED' } : r))
+        );
+        setError(json.message);
+      } else {
+        setError(json.message || 'Paiement encore en attente.');
+      }
+    } catch {
+      setError('Erreur lors de la vérification.');
+    } finally {
+      setVerifyingRef(null);
+    }
+  };
+
+  return (
                     <button
                       type="button"
                       key={cur}
@@ -287,7 +352,38 @@ export default function DropPointRechargeModal({ isOpen, onClose, currentCredits
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 {OPERATORS.map((op) => {
                   const active = paymentMethod === op.id;
-                  return (
+                  const handleVerify = async (referenceCode: string) => {
+    setVerifyingRef(referenceCode);
+    setError(null);
+    try {
+      const res = await fetch('/api/drop-points/recharge/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ referenceCode }),
+      });
+      const json = await res.json();
+      if (json.status === 'COMPLETED') {
+        setRecharges((prev) =>
+          prev.map((r) => (r.reference_code === referenceCode ? { ...r, status: 'COMPLETED' } : r))
+        );
+        setSuccessMsg(json.message);
+        onSuccess?.(json.message);
+      } else if (json.status === 'FAILED') {
+        setRecharges((prev) =>
+          prev.map((r) => (r.reference_code === referenceCode ? { ...r, status: 'FAILED' } : r))
+        );
+        setError(json.message);
+      } else {
+        setError(json.message || 'Paiement encore en attente.');
+      }
+    } catch {
+      setError('Erreur lors de la vérification.');
+    } finally {
+      setVerifyingRef(null);
+    }
+  };
+
+  return (
                     <button
                       type="button"
                       key={op.id}
@@ -345,7 +441,21 @@ export default function DropPointRechargeModal({ isOpen, onClose, currentCredits
                 padding: '10px 12px', borderRadius: '10px', background: 'rgba(34,197,94,0.12)',
                 border: '1px solid rgba(34,197,94,0.35)', color: '#86efac', fontSize: '0.78rem',
               }}>
-                {successMsg}
+                <div>{successMsg}</div>
+                {paymentUrl && (
+                  <a
+                    href={paymentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '6px',
+                      padding: '8px 12px', borderRadius: '8px', background: '#22c55e', color: '#fff',
+                      fontWeight: 800, fontSize: '0.8rem', textDecoration: 'none',
+                    }}
+                  >
+                    Payer maintenant sur CinetPay <ArrowRight size={14} />
+                  </a>
+                )}
               </div>
             )}
 
@@ -393,14 +503,30 @@ export default function DropPointRechargeModal({ isOpen, onClose, currentCredits
                       {r.reference_code} • {r.payment_method.toUpperCase()}
                     </div>
                   </div>
-                  <span style={{
-                    display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 700, fontSize: '0.7rem',
-                    color: r.status === 'COMPLETED' ? '#4ade80' : r.status === 'PENDING' ? '#fb923c' : '#f87171',
-                  }}>
-                    {r.status === 'COMPLETED' && <><CheckCircle2 size={13} /> Confirmé</>}
-                    {r.status === 'PENDING' && <><Clock size={13} /> En attente</>}
-                    {(r.status === 'FAILED' || r.status === 'CANCELLED') && <><XCircle size={13} /> Échoué</>}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    {r.status === 'PENDING' && (
+                      <button
+                        type="button"
+                        onClick={() => handleVerify(r.reference_code)}
+                        disabled={verifyingRef === r.reference_code}
+                        style={{
+                          padding: '4px 8px', borderRadius: '6px', border: '1px solid rgba(249,115,22,0.4)',
+                          background: 'rgba(249,115,22,0.14)', color: '#fb923c',
+                          fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer',
+                        }}
+                      >
+                        {verifyingRef === r.reference_code ? '...' : 'Vérifier'}
+                      </button>
+                    )}
+                    <span style={{
+                      display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 700, fontSize: '0.7rem',
+                      color: r.status === 'COMPLETED' ? '#4ade80' : r.status === 'PENDING' ? '#fb923c' : '#f87171',
+                    }}>
+                      {r.status === 'COMPLETED' && <><CheckCircle2 size={13} /> Confirmé</>}
+                      {r.status === 'PENDING' && <><Clock size={13} /> En attente</>}
+                      {(r.status === 'FAILED' || r.status === 'CANCELLED') && <><XCircle size={13} /> Échoué</>}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
