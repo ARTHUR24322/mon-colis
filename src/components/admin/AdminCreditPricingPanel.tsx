@@ -24,8 +24,7 @@ interface Props {
 }
 
 export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: Props) {
-  const [creditPriceUsd, setCreditPriceUsd] = useState('0.5');
-  const [creditPriceFc, setCreditPriceFc] = useState('1200');
+  const [creditsPerDollar, setCreditsPerDollar] = useState('2');
   const [minRechargeUsd, setMinRechargeUsd] = useState('10');
   const [minRechargeFc, setMinRechargeFc] = useState('20000');
   const [creditsPerPackage, setCreditsPerPackage] = useState('1');
@@ -45,8 +44,9 @@ export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: P
       ]);
       if (pRes.ok) {
         const p = await pRes.json();
-        setCreditPriceUsd(String(p.creditPriceUsd ?? 0.5));
-        setCreditPriceFc(String(p.creditPriceFc ?? 1200));
+        const priceUsd = Number(p.creditPriceUsd ?? 0.5);
+        const cpd = priceUsd > 0 ? Math.max(1, Math.round((1 / priceUsd) * 100) / 100) : 2;
+        setCreditsPerDollar(String(cpd));
         setMinRechargeUsd(String(p.minRechargeUsd ?? 10));
         setMinRechargeFc(String(p.minRechargeFc ?? 20000));
         setCreditsPerPackage(String(p.creditsPerPackage ?? 1));
@@ -67,14 +67,17 @@ export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: P
 
   const handleSavePricing = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cpd = Math.max(0.1, parseFloat(creditsPerDollar) || 2);
+    const computedUsd = Number((1 / cpd).toFixed(4));
+    const computedFc = Math.round(exchangeRate / cpd);
     setSaving(true);
     try {
       const res = await fetch('/api/admin/credit-pricing', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          creditPriceUsd: parseFloat(creditPriceUsd),
-          creditPriceFc: parseFloat(creditPriceFc),
+          creditPriceUsd: computedUsd,
+          creditPriceFc: computedFc,
           minRechargeUsd: parseFloat(minRechargeUsd),
           minRechargeFc: parseFloat(minRechargeFc),
           creditsPerPackage: parseInt(creditsPerPackage, 10),
@@ -127,21 +130,14 @@ export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: P
 
   const pendingCount = recharges.filter((r) => r.status === 'PENDING').length;
 
-  const usdVal = parseFloat(creditPriceUsd) || 0;
-  const fcVal = parseFloat(creditPriceFc) || 0;
+  const cpdVal = Math.max(0.1, parseFloat(creditsPerDollar) || 2);
+  const usdVal = 1 / cpdVal;
+  const fcVal = exchangeRate / cpdVal;
   const minUsdVal = parseFloat(minRechargeUsd) || 10;
   const minFcVal = parseFloat(minRechargeFc) || 20000;
   const perPkg = parseInt(creditsPerPackage, 10) || 1;
-  const creditsForMinUsd = usdVal > 0 ? Math.floor(minUsdVal / usdVal) : 0;
+  const creditsForMinUsd = Math.floor(minUsdVal * cpdVal);
   const creditsForMinFc = fcVal > 0 ? Math.floor(minFcVal / fcVal) : 0;
-
-  const handleUsdPriceChange = (val: string) => {
-    setCreditPriceUsd(val);
-    const num = parseFloat(val);
-    if (!Number.isNaN(num) && num > 0) {
-      setCreditPriceFc(String(Math.round(num * exchangeRate)));
-    }
-  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.5rem' }}>
@@ -175,36 +171,36 @@ export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: P
 
           {/* Presets rapides */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>Tarifs rapides :</span>
-            {[0.25, 0.5, 1].map((preset) => (
+            <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>Rapide :</span>
+            {[2, 4, 5, 10].map((preset) => (
               <button
                 type="button"
                 key={preset}
-                onClick={() => handleUsdPriceChange(String(preset))}
+                onClick={() => setCreditsPerDollar(String(preset))}
                 style={{
                   padding: '4px 10px', borderRadius: '999px', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800,
-                  background: usdVal === preset ? '#f97316' : 'rgba(255,255,255,0.06)',
+                  background: cpdVal === preset ? '#f97316' : 'rgba(255,255,255,0.06)',
                   border: '1px solid rgba(255,255,255,0.1)',
                   color: '#fff',
                 }}
               >
-                {preset} $ / crédit
+                {preset} crédits / 1 $
               </button>
             ))}
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
           <div>
             <label style={{ display: 'block', fontSize: '0.72rem', color: '#cbd5e1', fontWeight: 700, marginBottom: '4px' }}>
-              Valeur 1 crédit (USD)
+              Combien de crédits pour 1 $ ?
             </label>
             <input
               type="number"
-              step="0.01"
-              min="0.01"
-              value={creditPriceUsd}
-              onChange={(e) => handleUsdPriceChange(e.target.value)}
+              step="1"
+              min="1"
+              value={creditsPerDollar}
+              onChange={(e) => setCreditsPerDollar(e.target.value)}
               style={{
                 width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px',
                 background: 'rgba(15,23,42,0.8)', border: '1px solid rgba(255,255,255,0.12)',
@@ -214,61 +210,29 @@ export default function AdminCreditPricingPanel({ onCreditsUpdated, onToast }: P
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.72rem', color: '#94a3b8', marginBottom: '4px' }}>
-              Valeur 1 crédit (FC)
-            </label>
-            <input
-              type="number"
-              step="50"
-              min="10"
-              value={creditPriceFc}
-              onChange={(e) => setCreditPriceFc(e.target.value)}
-              style={{
-                width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px',
-                background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                color: '#fff', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box',
-              }}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.72rem', color: '#94a3b8', marginBottom: '4px' }}>
-              Minimum recharge (USD)
+            <label style={{ display: 'block', fontSize: '0.72rem', color: '#cbd5e1', fontWeight: 700, marginBottom: '4px' }}>
+              Recharge minimum (USD)
             </label>
             <input
               type="number"
               step="1"
               min="10"
               value={minRechargeUsd}
-              onChange={(e) => setMinRechargeUsd(e.target.value)}
+              onChange={(e) => {
+                setMinRechargeUsd(e.target.value);
+                const n = parseFloat(e.target.value);
+                if (!Number.isNaN(n) && n >= 10) setMinRechargeFc(String(Math.round(n * 2000)));
+              }}
               style={{
                 width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px',
-                background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                color: '#fff', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box',
+                background: 'rgba(15,23,42,0.8)', border: '1px solid rgba(255,255,255,0.12)',
+                color: '#fff', fontSize: '0.9rem', fontWeight: 800, boxSizing: 'border-box',
               }}
             />
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.72rem', color: '#94a3b8', marginBottom: '4px' }}>
-              Minimum recharge (FC)
-            </label>
-            <input
-              type="number"
-              step="1000"
-              min="20000"
-              value={minRechargeFc}
-              onChange={(e) => setMinRechargeFc(e.target.value)}
-              style={{
-                width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px',
-                background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                color: '#fff', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box',
-              }}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.72rem', color: '#94a3b8', marginBottom: '4px' }}>
+            <label style={{ display: 'block', fontSize: '0.72rem', color: '#cbd5e1', fontWeight: 700, marginBottom: '4px' }}>
               Crédits par colis reçu
             </label>
             <input
