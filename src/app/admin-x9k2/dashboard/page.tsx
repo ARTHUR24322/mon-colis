@@ -4552,6 +4552,11 @@ export default function AdminDashboard() {
         </div>
       )}
 
+      {/* ── TAB : API Développeurs ──────────────────────────────────── */}
+      {activeTab === 'developer_keys' && (
+        <AdminDeveloperKeysView />
+      )}
+
       </main>
 
       {/* ── Modale PIN Navigation Administration Avancée ─────────────────── */}
@@ -5140,11 +5145,6 @@ export default function AdminDashboard() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* ── TAB : API Développeurs ──────────────────────────────────── */}
-      {activeTab === 'developer_keys' && (
-        <AdminDeveloperKeysView />
       )}
 
       {/* Modal Dossier KYB Agence */}
