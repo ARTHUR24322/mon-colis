@@ -1473,7 +1473,7 @@ export default function AdminDashboard() {
       items: [
         { key: 'overview', label: 'Vue globale', icon: <LayoutDashboard size={15} /> },
         { key: 'colis', label: 'Tous les colis', icon: <Package size={15} />, count: colis.length },
-        { key: 'reclamations', label: 'Réclamations & Litiges', icon: <AlertTriangle size={15} />, count: disputeColis.length, badgeColor: disputeColis.length > 0 ? '#ef4444' : undefined, permission: 'canManageAgences' },
+        { key: 'reclamations', label: 'Réclamations', icon: <AlertTriangle size={15} />, count: disputeColis.length, badgeColor: disputeColis.length > 0 ? '#ef4444' : undefined, permission: 'canManageAgences' },
         { key: 'agences', label: 'Agences actives', icon: <Building2 size={15} />, count: activeAgences, permission: 'canManageAgences' },
         { key: 'fulfillment', label: 'Entrepôts', icon: <Boxes size={15} />, count: fulfillmentData?.subscriptions?.length, permission: 'canManageAgences' },
         { key: 'demandes', label: 'Adhésions', icon: <UserPlus size={15} />, count: pendingAgencesCount, badgeColor: pendingAgencesCount > 0 ? '#f97316' : undefined, permission: 'canManageAgences' },

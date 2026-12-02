@@ -373,17 +373,24 @@ export default function AdminDeveloperKeysView() {
                   </div>
                 </div>
 
-                {/* Row 2: Details */}
-                <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginBottom: 14, fontSize: '0.78rem', color: '#94a3b8' }}>
-                  {key.website_url && (
-                    <span>🌐 <a href={key.website_url} target="_blank" rel="noopener noreferrer" style={{ color: '#818cf8', textDecoration: 'none' }}>{key.website_url}</a></span>
-                  )}
-                  {key.monthly_volume && <span>📦 {key.monthly_volume} colis/mois</span>}
-                  <span>📊 {key.requests_count} requêtes</span>
-                  {linkedVendor && (
-                    <span style={{ color: '#22c55e' }}>🏪 Lié à : <strong>{linkedVendor.business_name}</strong></span>
-                  )}
-                  {key.webhook_url && <span>🔔 Webhook configuré</span>}
+                {/* Row 2: Details (grille ordonnée) */}
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                  gap: '10px 16px',
+                  marginBottom: 14,
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  background: 'rgba(255,255,255,0.02)',
+                  border: '1px solid rgba(255,255,255,0.05)',
+                  fontSize: '0.78rem',
+                  color: '#94a3b8',
+                }}>
+                  <div>🌐 Site : {key.website_url ? <a href={key.website_url} target="_blank" rel="noopener noreferrer" style={{ color: '#818cf8', textDecoration: 'none' }}>{key.website_url}</a> : '—'}</div>
+                  <div>📦 Volume : <strong>{key.monthly_volume || '—'}</strong> colis/mois</div>
+                  <div>📊 Requêtes : <strong>{key.requests_count}</strong></div>
+                  <div>🏪 Vendeur : {linkedVendor ? <strong style={{ color: '#22c55e' }}>{linkedVendor.business_name}</strong> : 'Non lié'}</div>
+                  <div>🔔 Webhook : {key.webhook_url ? <strong style={{ color: '#38bdf8' }}>Configuré</strong> : 'Aucun'}</div>
                 </div>
 
                 {/* Row 3: Actions */}
