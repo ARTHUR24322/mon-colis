@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/lib/use-auth';
 import { useCurrency } from '@/components/CurrencyContext';
 import AgencyShell from '@/components/agency/AgencyShell';
+import AgencyAnalyticsWidget from '@/components/agency/AgencyAnalyticsWidget';
 import Link from 'next/link';
 import {
   Package, Clock, AlertTriangle, CheckCircle2, TrendingUp,
@@ -213,6 +214,8 @@ export default function AgenceDashboardHome() {
   return (
     <AgencyShell>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+
+        <AgencyAnalyticsWidget />
 
         {/* ─── En-tête Dashboard ─── */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
