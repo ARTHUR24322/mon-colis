@@ -135,6 +135,9 @@ export default function VendorWarehouseTab({ vendorId, isDark = true }: VendorWa
   const [selectedSpaceForSub, setSelectedSpaceForSub] = useState<StorageSpace | null>(null);
   const [subSlotsCount, setSubSlotsCount] = useState<number>(1);
   const [subMonths, setSubMonths] = useState<number>(1);
+  const [subPaymentMethod, setSubPaymentMethod] = useState<'mpesa' | 'airtel_money' | 'orange_money'>('mpesa');
+  const [subPhoneNumber, setSubPhoneNumber] = useState<string>('');
+  const [subPaymentUrl, setSubPaymentUrl] = useState<string | null>(null);
   const [isSubmittingSub, setIsSubmittingSub] = useState<boolean>(false);
 
   // Formulaire Bon de dépôt (Nouveau dépôt)
@@ -257,11 +260,16 @@ export default function VendorWarehouseTab({ vendorId, isDark = true }: VendorWa
     }
   };
 
-  // Demande de location
+  // Demande de location + paiement Mobile Money
   const handleCreateSubscription = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSpaceForSub) return;
+    if (subPhoneNumber.trim().length < 8) {
+      showToast('Veuillez saisir un numéro Mobile Money valide.', 'err');
+      return;
+    }
     setIsSubmittingSub(true);
+    setSubPaymentUrl(null);
     try {
       const res = await fetch('/api/vendor/warehouse/subscriptions', {
         method: 'POST',
@@ -271,20 +279,24 @@ export default function VendorWarehouseTab({ vendorId, isDark = true }: VendorWa
           storageSpaceId: selectedSpaceForSub.id,
           slotsCount: subSlotsCount,
           months: subMonths,
+          paymentMethod: subPaymentMethod,
+          phoneNumber: subPhoneNumber.trim(),
           autoRenew: true
         })
       });
       const d = await res.json();
       if (res.ok && d.success) {
         if (d.paymentUrl) {
-          showToast('Redirection vers CinetPay pour le paiement...');
+          setSubPaymentUrl(d.paymentUrl);
+          showToast('Lien de paiement prêt. Finalisez votre paiement Mobile Money.');
           window.open(d.paymentUrl, '_blank', 'noopener,noreferrer');
         } else {
-          showToast('Demande envoyée à l\'agence');
+          showToast('Demande envoyée.');
+          setSelectedSpaceForSub(null);
+          setSubSlotsCount(1);
+          setSubMonths(1);
+          setSubPhoneNumber('');
         }
-        setSelectedSpaceForSub(null);
-        setSubSlotsCount(1);
-        setSubMonths(1);
         await loadData();
       } else {
         showToast(d.error || 'Échec de la demande', 'err');
@@ -1274,28 +1286,91 @@ export default function VendorWarehouseTab({ vendorId, isDark = true }: VendorWa
 
               <div>
                 <label style={{ fontSize: '0.78rem', color: textSecondary, display: 'block', marginBottom: '6px' }}>
-                  Moyen de paiement Mobile Money (activation automatique après paiement)
+                  Moyen de paiement Mobile Money
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                  {['M-Pesa', 'Airtel Money', 'Orange Money'].map((op) => (
-                    <div
-                      key={op}
-                      style={{
-                        padding: '8px',
-                        borderRadius: '10px',
-                        border: `1px solid ${accent}`,
-                        background: 'rgba(249,115,22,0.08)',
-                        color: textPrimary,
-                        fontSize: '0.78rem',
-                        fontWeight: 600,
-                        textAlign: 'center',
-                      }}
-                    >
-                      {op}
-                    </div>
-                  ))}
+                  {[
+                    { id: 'mpesa', label: 'M-Pesa' },
+                    { id: 'airtel_money', label: 'Airtel Money' },
+                    { id: 'orange_money', label: 'Orange Money' },
+                  ].map((op) => {
+                    const active = subPaymentMethod === op.id;
+                    return (
+                      <button
+                        type="button"
+                        key={op.id}
+                        onClick={() => setSubPaymentMethod(op.id as 'mpesa' | 'airtel_money' | 'orange_money')}
+                        style={{
+                          padding: '9px 6px',
+                          borderRadius: '10px',
+                          border: `1px solid ${active ? accent : borderSubtle}`,
+                          background: active ? 'rgba(249,115,22,0.14)' : 'transparent',
+                          color: active ? accent : textPrimary,
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {op.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
+
+              <div>
+                <label style={{ fontSize: '0.78rem', color: textSecondary, display: 'block', marginBottom: '6px' }}>
+                  Numéro Mobile Money qui paie
+                </label>
+                <input
+                  type="tel"
+                  required
+                  placeholder="Ex: +243 81 234 56 78"
+                  value={subPhoneNumber}
+                  onChange={(e) => setSubPhoneNumber(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: `1px solid ${borderSubtle}`,
+                    background: 'rgba(255,255,255,0.04)',
+                    color: textPrimary,
+                    fontSize: '0.88rem',
+                    boxSizing: 'border-box',
+                    outline: 'none',
+                  }}
+                />
+              </div>
+
+              {subPaymentUrl && (
+                <div style={{
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  background: 'rgba(34,197,94,0.12)',
+                  border: '1px solid rgba(34,197,94,0.35)',
+                  fontSize: '0.8rem',
+                  color: '#4ade80',
+                }}>
+                  <div>Lien de paiement prêt !</div>
+                  <a
+                    href={subPaymentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-block',
+                      marginTop: '6px',
+                      padding: '8px 14px',
+                      borderRadius: '8px',
+                      background: '#22c55e',
+                      color: '#fff',
+                      fontWeight: 700,
+                      textDecoration: 'none',
+                    }}
+                  >
+                    Payer maintenant →
+                  </a>
+                </div>
+              )}
 
               <button
                 type="submit"

@@ -106,7 +106,7 @@ export async function POST(req: NextRequest) {
     }
 
     const vendorId = session.role === 'vendeur' ? session.userId : (body.vendorId || session.userId);
-    const { storageSpaceId, slotsCount = 1, months = 1, notes } = body;
+    const { storageSpaceId, slotsCount = 1, months = 1, notes, phoneNumber } = body;
 
     if (!storageSpaceId) {
       return NextResponse.json({ error: 'Identifiant de l’espace requis.' }, { status: 400 });
@@ -159,6 +159,7 @@ export async function POST(req: NextRequest) {
           successUrl: `${appOrigin}/dashboard/vendeur?warehouseRef=${refCode}`,
           failedUrl: `${appOrigin}/dashboard/vendeur?warehouseRef=${refCode}&status=failed`,
           notifyUrl: `${appOrigin}/api/payments/cinetpay/webhook`,
+          clientPhoneNumber: typeof phoneNumber === 'string' ? phoneNumber.trim() : undefined,
           clientFirstName: session.name || 'Vendeur',
         });
 
