@@ -40,7 +40,7 @@ export async function reportPaymentErrorToAdmin(params: {
     // 2. Envoyer une alerte Telegram aux canaux Super Admin liés
     const { data: channels } = await supabaseAdmin
       .from('notification_channels')
-      .select('chat_id')
+      .select('address')
       .eq('channel', 'telegram')
       .eq('enabled', true)
       .eq('user_id', 'superadmin-master-id');
@@ -55,8 +55,8 @@ export async function reportPaymentErrorToAdmin(params: {
 
       await Promise.allSettled(
         channels
-          .filter((c) => c.chat_id)
-          .map((c) => sendTelegram(String(c.chat_id), html))
+          .filter((c) => c.address)
+          .map((c) => sendTelegram(String(c.address), html))
       );
     }
   } catch (e) {

@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
         .order('created_at', { ascending: true }),
       supabaseAdmin
         .from('profiles')
-        .select('id, role, commune, address'),
+        .select('id, role, address'),
       supabaseAdmin
         .from('drop_points')
         .select('id', { count: 'exact', head: true }),
@@ -97,8 +97,10 @@ export async function GET(request: NextRequest) {
     const vendors = profiles.filter((p) => p.role === 'vendeur');
     const communeCounts = new Map<string, number>();
     vendors.forEach((v) => {
-      const raw = (v.commune || v.address || 'Non renseignée').trim();
-      const name = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : 'Non renseignée';
+      const raw = (v.address || 'Non renseignée').trim();
+      const parts = raw.split(',').map((s: string) => s.trim()).filter(Boolean);
+      const picked = parts.length > 1 ? parts[parts.length - 2] : (parts[0] || 'Non renseignée');
+      const name = picked ? picked.charAt(0).toUpperCase() + picked.slice(1) : 'Non renseignée';
       communeCounts.set(name, (communeCounts.get(name) || 0) + 1);
     });
 
