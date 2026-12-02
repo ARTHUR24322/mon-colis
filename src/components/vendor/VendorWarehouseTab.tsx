@@ -6,6 +6,7 @@ import {
   Building, Clock, ChevronRight, AlertCircle, Check, RotateCw
 } from 'lucide-react';
 import { useCurrency } from '@/components/CurrencyContext';
+import MobileMoneyLogo from '@/components/MobileMoneyLogo';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -1301,17 +1302,22 @@ export default function VendorWarehouseTab({ vendorId, isDark = true }: VendorWa
                         key={op.id}
                         onClick={() => setSubPaymentMethod(op.id as 'mpesa' | 'airtel_money' | 'orange_money')}
                         style={{
-                          padding: '9px 6px',
+                          padding: '10px 6px',
                           borderRadius: '10px',
                           border: `1px solid ${active ? accent : borderSubtle}`,
                           background: active ? 'rgba(249,115,22,0.14)' : 'transparent',
                           color: active ? accent : textPrimary,
-                          fontSize: '0.78rem',
+                          fontSize: '0.74rem',
                           fontWeight: 700,
                           cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: '6px',
                         }}
                       >
-                        {op.label}
+                        <MobileMoneyLogo operator={op.id as 'mpesa' | 'airtel_money' | 'orange_money'} size={28} />
+                        <span>{op.label}</span>
                       </button>
                     );
                   })}

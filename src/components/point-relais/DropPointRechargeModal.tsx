@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { X, Smartphone, Coins, CheckCircle2, Clock, XCircle, Loader2, ArrowRight } from 'lucide-react';
+import MobileMoneyLogo from '@/components/MobileMoneyLogo';
 
 interface PricingConfig {
   creditPriceUsd: number;
@@ -348,56 +349,26 @@ export default function DropPointRechargeModal({ isOpen, onClose, currentCredits
               <label style={{ display: 'block', fontSize: '0.76rem', color: '#94a3b8', fontWeight: 700, marginBottom: '6px' }}>
                 3. Moyen de paiement Mobile Money
               </label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                 {OPERATORS.map((op) => {
                   const active = paymentMethod === op.id;
-                  const handleVerify = async (referenceCode: string) => {
-    setVerifyingRef(referenceCode);
-    setError(null);
-    try {
-      const res = await fetch('/api/drop-points/recharge/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ referenceCode }),
-      });
-      const json = await res.json();
-      if (json.status === 'COMPLETED') {
-        setRecharges((prev) =>
-          prev.map((r) => (r.reference_code === referenceCode ? { ...r, status: 'COMPLETED' } : r))
-        );
-        setSuccessMsg(json.message);
-        onSuccess?.(json.message);
-      } else if (json.status === 'FAILED') {
-        setRecharges((prev) =>
-          prev.map((r) => (r.reference_code === referenceCode ? { ...r, status: 'FAILED' } : r))
-        );
-        setError(json.message);
-      } else {
-        setError(json.message || 'Paiement encore en attente.');
-      }
-    } catch {
-      setError('Erreur lors de la vérification.');
-    } finally {
-      setVerifyingRef(null);
-    }
-  };
-
-  return (
+                  return (
                     <button
                       type="button"
                       key={op.id}
                       onClick={() => setPaymentMethod(op.id)}
                       style={{
-                        padding: '10px', borderRadius: '10px', cursor: 'pointer', textAlign: 'left',
+                        padding: '10px 8px', borderRadius: '10px', cursor: 'pointer',
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px',
                         background: active ? 'rgba(249,115,22,0.14)' : 'rgba(255,255,255,0.03)',
                         border: `1px solid ${active ? '#f97316' : 'rgba(255,255,255,0.08)'}`,
                         color: '#f8fafc',
                       }}
                     >
-                      <div style={{ fontSize: '0.82rem', fontWeight: 800, color: active ? '#fb923c' : '#fff' }}>
+                      <MobileMoneyLogo operator={op.id} size={32} />
+                      <div style={{ fontSize: '0.74rem', fontWeight: 800, color: active ? '#fb923c' : '#fff' }}>
                         {op.label}
                       </div>
-                      <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>{op.sub}</div>
                     </button>
                   );
                 })}
