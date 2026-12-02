@@ -450,7 +450,7 @@ export default function AgenceOnboardingPage() {
               {saving ? 'Sauvegarde...' : lastSaved ? `Sauvegardé à ${lastSaved}` : 'Sauvegarde auto active'}
             </span>
             <button
-              onClick={handleLogout}
+              onClick={() => router.push('/agence/dashboard')}
               style={{
                 padding: '0.45rem 0.85rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.12)',
                 background: 'rgba(255,255,255,0.04)', color: '#cbd5e1', fontSize: '0.78rem',

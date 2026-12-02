@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
     if (agencyIds.length > 0) {
       const [{ data: profs }, { data: agencies }] = await Promise.all([
         supabase.from('profiles').select('id, name, phone, address').in('id', agencyIds),
-        supabase.from('agencies').select('id, phone, address').in('id', agencyIds),
+        supabase.from('agencies').select('id, phone, address, status, onboarding_completed').in('id', agencyIds),
       ]);
       const profMap = new Map((profs || []).map(p => [p.id, p]));
       const agMap = new Map((agencies || []).map(a => [a.id, a]));
@@ -54,6 +54,10 @@ export async function GET(req: NextRequest) {
       agencyIds.forEach(id => {
         const p = profMap.get(id);
         const a = agMap.get(id);
+        // Masquer les entrepôts des agences qui n'ont pas terminé l'onboarding ou qui ne sont pas approuvées
+        if (a && (a.onboarding_completed === false || (a.status && ['SUSPENDED', 'REJECTED', 'PENDING'].includes(String(a.status).toUpperCase())))) {
+          return;
+        }
         const addr = a?.address || p?.address || '';
         const parts = addr.split(',').map((part: string) => part.trim());
         const commune = parts.length > 1 ? parts[parts.length - 2] : (parts[0] || 'Kinshasa');
@@ -66,7 +70,9 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const enrichedSpaces = rawSpaces.map(s => {
+    const enrichedSpaces = rawSpaces
+      .filter(s => agencyMap.has(s.agency_id))
+      .map(s => {
       const ag = agencyMap.get(s.agency_id);
       const surface = s.surface_m2 ? `${s.surface_m2} m²` : '1 m²';
       const agencyName = ag?.name || 'Agence inconnue';
