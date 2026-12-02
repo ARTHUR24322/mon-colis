@@ -9,6 +9,7 @@ import { getSession } from '@/lib/session-server';
 import { supabaseAdmin as supabase } from '@/utils/supabase/admin';
 import { fulfillmentService } from '@/lib/fulfillment-service';
 import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
+import { reportPaymentErrorToAdmin } from '@/lib/paymentErrorLogger';
 
 export async function GET(req: NextRequest) {
   try {
@@ -182,7 +183,12 @@ export async function POST(req: NextRequest) {
           });
         }
       } catch (cpErr) {
-        console.warn('[POST /api/vendor/warehouse/subscriptions] CinetPay non-bloquant:', cpErr);
+        const msg = cpErr instanceof Error ? cpErr.message : 'Erreur CinetPay entrepôt';
+        await reportPaymentErrorToAdmin({
+          context: 'Entrepôt Vendeur',
+          errorMessage: msg,
+          actorName: session.name || vendorId,
+        });
       }
     }
 

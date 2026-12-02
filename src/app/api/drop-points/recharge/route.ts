@@ -11,6 +11,7 @@ import { getSession } from '@/lib/session-server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { rateLimit } from '@/lib/rateLimit';
 import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
+import { reportPaymentErrorToAdmin, USER_FRIENDLY_PAYMENT_ERROR } from '@/lib/paymentErrorLogger';
 
 const rechargeSchema = z.object({
   currency: z.enum(['USD', 'FC']),
@@ -205,15 +206,28 @@ export async function POST(request: NextRequest) {
             .eq('id', inserted.id);
         } else {
           await supabaseAdmin.from('drop_point_recharges').delete().eq('id', inserted.id);
-          return NextResponse.json(
-            { error: `CinetPay: ${cpRes.message || 'Impossible de créer la transaction.'}` },
-            { status: 502 }
-          );
+          await reportPaymentErrorToAdmin({
+            context: 'Recharge Point Relais',
+            errorMessage: cpRes.message || 'Impossible de créer la transaction CinetPay.',
+            actorName: session.name || session.dropPointId,
+            amount,
+            currency,
+            referenceCode,
+          });
+          return NextResponse.json({ error: USER_FRIENDLY_PAYMENT_ERROR }, { status: 502 });
         }
       } catch (cpErr: unknown) {
         await supabaseAdmin.from('drop_point_recharges').delete().eq('id', inserted.id);
         const msg = cpErr instanceof Error ? cpErr.message : 'Erreur de connexion à CinetPay.';
-        return NextResponse.json({ error: `CinetPay: ${msg}` }, { status: 502 });
+        await reportPaymentErrorToAdmin({
+          context: 'Recharge Point Relais',
+          errorMessage: msg,
+          actorName: session.name || session.dropPointId,
+          amount,
+          currency,
+          referenceCode,
+        });
+        return NextResponse.json({ error: USER_FRIENDLY_PAYMENT_ERROR }, { status: 502 });
       }
     }
 

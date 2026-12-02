@@ -9,6 +9,7 @@ import { getSession } from '@/lib/session-server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
 import { DEFAULT_COMMISSION_CAP_USD, isAgencyCommissionCapReached } from '@/lib/agencyCommissionCap';
+import { reportPaymentErrorToAdmin, USER_FRIENDLY_PAYMENT_ERROR } from '@/lib/paymentErrorLogger';
 
 export async function GET() {
   try {
@@ -130,10 +131,15 @@ export async function POST(request: NextRequest) {
           })
           .eq('id', inserted.id);
       } else {
-        return NextResponse.json(
-          { error: cp.message || 'Impossible de générer le lien CinetPay.' },
-          { status: 502 }
-        );
+        await reportPaymentErrorToAdmin({
+          context: 'Commission Agence',
+          errorMessage: cp.message || 'Impossible de générer le lien CinetPay.',
+          actorName: session.name || agencyId,
+          amount: requestedAmount,
+          currency: 'USD',
+          referenceCode,
+        });
+        return NextResponse.json({ error: USER_FRIENDLY_PAYMENT_ERROR }, { status: 502 });
       }
     }
 

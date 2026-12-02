@@ -17,6 +17,8 @@ import AdminActivitiesView from '@/components/admin/AdminActivitiesView';
 import AdminDeveloperKeysView from '@/components/admin/AdminDeveloperKeysView';
 import AdminAgencyOnboardingModal from '@/components/admin/AdminAgencyOnboardingModal';
 import AdminCreditPricingPanel from '@/components/admin/AdminCreditPricingPanel';
+import AdminOverviewDashboard from '@/components/admin/AdminOverviewDashboard';
+import { Sun, Moon } from 'lucide-react';
 import type { AgencyOnboardingData } from '@/lib/agencyOnboarding';
 import PinModal from '@/components/PinModal';
 import QRCodeModal from '@/components/QRCodeModal';
@@ -1509,8 +1511,24 @@ export default function AdminDashboard() {
     return 'Tableau de bord';
   };
 
+  // Thème Sombre / Clair
+  const [isLightTheme, setIsLightTheme] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('moncolis_admin_theme');
+      if (saved === 'light') setIsLightTheme(true);
+    } catch { /* ignore */ }
+  }, []);
+  const toggleAdminTheme = () => {
+    setIsLightTheme((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('moncolis_admin_theme', next ? 'light' : 'dark'); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
   return (
-    <div style={{ minHeight: '100vh', background: '#020202' }}>
+    <div style={{ minHeight: '100vh', background: isLightTheme ? '#f1f5f9' : '#020202', color: isLightTheme ? '#0f172a' : '#ffffff' }}>
 
       {/* Sidebar */}
       <aside style={{
@@ -1672,7 +1690,22 @@ export default function AdminDashboard() {
       </aside>
 
       {/* Main content */}
-      <main style={{ marginLeft: '230px', padding: '2rem 2.5rem', minHeight: '100vh', background: '#050505' }}>
+      <main style={{ marginLeft: '230px', padding: '2rem 2.5rem', minHeight: '100vh', background: isLightTheme ? '#f8fafc' : '#050505', color: isLightTheme ? '#0f172a' : '#ffffff' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+          <button
+            onClick={toggleAdminTheme}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '6px',
+              padding: '0.45rem 0.9rem', borderRadius: '999px', cursor: 'pointer',
+              background: isLightTheme ? '#ffffff' : 'rgba(255,255,255,0.06)',
+              border: isLightTheme ? '1px solid #cbd5e1' : '1px solid rgba(255,255,255,0.12)',
+              color: isLightTheme ? '#0f172a' : '#f8fafc',
+              fontSize: '0.78rem', fontWeight: 700,
+            }}
+          >
+            {isLightTheme ? <><Moon size={14} /> Mode Sombre</> : <><Sun size={14} /> Mode Clair</>}
+          </button>
+        </div>
 
         {/* Page header avec filtres temporels intégrés à droite */}
         <div style={{
@@ -1730,6 +1763,7 @@ export default function AdminDashboard() {
           <>
             {activeTab === 'overview' && (
               <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
+                <AdminOverviewDashboard isLight={isLightTheme} />
 
                 {/* Bloc KPI 4 colonnes épuré (conforme à la référence) */}
                 <div style={{
