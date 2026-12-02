@@ -75,6 +75,9 @@ export default function AgencyShell({ children }: { children: React.ReactNode })
   // Theme state: light by default as required, with toggle to dark
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
+  // Statut onboarding (sandbox vs production)
+  const [onboardingStatus, setOnboardingStatus] = useState<{ completed: boolean; step: number } | null>(null);
+
   // Command palette modal (Ctrl+K)
   const [commandOpen, setCommandOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -132,13 +135,16 @@ export default function AgencyShell({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (user) {
-      // Vérifier si le dossier d'onboarding est complété (sinon redirection obligatoire)
+      // Vérifier le statut d'onboarding (laisser l'agence explorer, mais afficher la bannière)
       if (!pathname?.startsWith('/agence/onboarding')) {
         fetch('/api/agence/onboarding')
           .then(r => (r.ok ? r.json() : null))
           .then(json => {
-            if (json && !json.migrationMissing && json.onboardingCompleted === false) {
-              router.replace('/agence/onboarding');
+            if (json && !json.migrationMissing) {
+              setOnboardingStatus({
+                completed: Boolean(json.onboardingCompleted),
+                step: Number(json.onboardingStep || 1),
+              });
             }
           })
           .catch(() => {});
@@ -784,6 +790,62 @@ export default function AgencyShell({ children }: { children: React.ReactNode })
             boxSizing: 'border-box',
           }}
         >
+          {onboardingStatus && !onboardingStatus.completed && !pathname?.startsWith('/agence/onboarding') && (
+            <div style={{
+              marginBottom: '1.25rem',
+              padding: '0.9rem 1.15rem',
+              borderRadius: '14px',
+              background: 'linear-gradient(135deg, rgba(249,115,22,0.12), rgba(234,88,12,0.06))',
+              border: '1px solid rgba(249,115,22,0.35)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.75rem',
+            }}>
+              <div>
+                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#f97316' }}>
+                  Mode Sandbox — Agence non visible chez les vendeurs
+                </div>
+                <div style={{ fontSize: '0.78rem', color: theme === 'dark' ? '#cbd5e1' : '#475569', marginTop: '2px' }}>
+                  Il vous reste <strong>{Math.max(1, 5 - onboardingStatus.step)} étape(s) sur 4</strong> dans votre dossier KYB pour pouvoir passer en production.
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  onClick={() => router.push('/agence/onboarding')}
+                  style={{
+                    padding: '0.5rem 1rem',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: '#f97316',
+                    color: '#fff',
+                    fontSize: '0.8rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Compléter mon dossier
+                </button>
+                <button
+                  disabled
+                  title="Terminez les 4 étapes du dossier pour passer en production"
+                  style={{
+                    padding: '0.5rem 1rem',
+                    borderRadius: '10px',
+                    border: '1px solid rgba(148,163,184,0.3)',
+                    background: 'rgba(148,163,184,0.1)',
+                    color: '#94a3b8',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    cursor: 'not-allowed',
+                  }}
+                >
+                  🔒 Passer en production
+                </button>
+              </div>
+            </div>
+          )}
           {children}
         </main>
       </div>

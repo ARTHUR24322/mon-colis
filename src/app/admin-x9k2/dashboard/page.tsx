@@ -1528,7 +1528,44 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: isLightTheme ? '#f1f5f9' : '#020202', color: isLightTheme ? '#0f172a' : '#ffffff' }}>
+    <div className={isLightTheme ? 'admin-light-theme' : ''} style={{ minHeight: '100vh', background: isLightTheme ? '#f1f5f9' : '#020202', color: isLightTheme ? '#0f172a' : '#ffffff' }}>
+      {isLightTheme && (
+        <style>{`
+          .admin-light-theme main { background: #f8fafc !important; color: #0f172a !important; }
+          .admin-light-theme main h1,
+          .admin-light-theme main h2,
+          .admin-light-theme main h3,
+          .admin-light-theme main h4 { color: #0f172a !important; }
+          .admin-light-theme main input,
+          .admin-light-theme main select,
+          .admin-light-theme main textarea {
+            background: #ffffff !important;
+            color: #0f172a !important;
+            border-color: #cbd5e1 !important;
+          }
+          .admin-light-theme main table th { color: #475569 !important; }
+          .admin-light-theme main table td { color: #0f172a !important; border-color: #e2e8f0 !important; }
+          .admin-light-theme main [style*="background: #0d0d0d"],
+          .admin-light-theme main [style*="background:#0d0d0d"],
+          .admin-light-theme main [style*="background: rgba(255,255,255,0.03)"],
+          .admin-light-theme main [style*="background:rgba(255,255,255,0.03)"] {
+            background: #ffffff !important;
+            border-color: #e2e8f0 !important;
+            color: #0f172a !important;
+          }
+          .admin-light-theme main [style*="color: #fff"],
+          .admin-light-theme main [style*="color:#fff"],
+          .admin-light-theme main [style*="color: #ffffff"],
+          .admin-light-theme main [style*="color:#ffffff"] {
+            color: #0f172a !important;
+          }
+          .admin-light-theme main button[style*="background: #f97316"],
+          .admin-light-theme main button[style*="background:#f97316"],
+          .admin-light-theme main button[style*="background: linear-gradient"] {
+            color: #ffffff !important;
+          }
+        `}</style>
+      )}
 
       {/* Sidebar */}
       <aside style={{

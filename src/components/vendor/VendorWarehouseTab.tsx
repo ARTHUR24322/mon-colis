@@ -1266,10 +1266,35 @@ export default function VendorWarehouseTab({ vendorId, isDark = true }: VendorWa
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderTop: `1px solid ${borderSubtle}` }}>
-                <span style={{ fontSize: '0.85rem', color: textSecondary }}>Total estimé</span>
+                <span style={{ fontSize: '0.85rem', color: textSecondary }}>Total à payer</span>
                 <span style={{ fontSize: '1.1rem', fontWeight: 600 }}>
                   ${(selectedSpaceForSub.pricePerMonth * subSlotsCount * subMonths).toFixed(2)}
                 </span>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.78rem', color: textSecondary, display: 'block', marginBottom: '6px' }}>
+                  Moyen de paiement Mobile Money (activation automatique après paiement)
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                  {['M-Pesa', 'Airtel Money', 'Orange Money'].map((op) => (
+                    <div
+                      key={op}
+                      style={{
+                        padding: '8px',
+                        borderRadius: '10px',
+                        border: `1px solid ${accent}`,
+                        background: 'rgba(249,115,22,0.08)',
+                        color: textPrimary,
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        textAlign: 'center',
+                      }}
+                    >
+                      {op}
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <button
@@ -1289,9 +1314,9 @@ export default function VendorWarehouseTab({ vendorId, isDark = true }: VendorWa
                 {isSubmittingSub ? (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                     <RotateCw size={15} className="animate-spin" />
-                    <span>Envoi...</span>
+                    <span>Préparation du paiement...</span>
                   </span>
-                ) : 'Envoyer la demande'}
+                ) : 'Payer et activer la location'}
               </button>
             </form>
           </div>
