@@ -9,7 +9,7 @@ import { getSession } from '@/lib/session-server';
 import { supabaseAdmin as supabase } from '@/utils/supabase/admin';
 import { fulfillmentService } from '@/lib/fulfillment-service';
 import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
-import { reportPaymentErrorToAdmin } from '@/lib/paymentErrorLogger';
+import { reportPaymentErrorToAdmin, USER_FRIENDLY_PAYMENT_ERROR } from '@/lib/paymentErrorLogger';
 
 export async function GET(req: NextRequest) {
   try {
@@ -182,6 +182,16 @@ export async function POST(req: NextRequest) {
             payment_url: cp.paymentUrl,
             notes: `WH_SUB:${subId || ''}|REF:${refCode}`,
           });
+        } else {
+          await reportPaymentErrorToAdmin({
+            context: 'Entrepôt Vendeur',
+            errorMessage: cp.message || 'Impossible de générer le lien de paiement.',
+            actorName: session.name || vendorId,
+            amount: totalUsd,
+            currency: 'USD',
+            referenceCode: refCode,
+          });
+          return NextResponse.json({ error: USER_FRIENDLY_PAYMENT_ERROR }, { status: 502 });
         }
       } catch (cpErr) {
         const msg = cpErr instanceof Error ? cpErr.message : 'Erreur CinetPay entrepôt';
@@ -190,6 +200,7 @@ export async function POST(req: NextRequest) {
           errorMessage: msg,
           actorName: session.name || vendorId,
         });
+        return NextResponse.json({ error: USER_FRIENDLY_PAYMENT_ERROR }, { status: 502 });
       }
     }
 
