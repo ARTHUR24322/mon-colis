@@ -239,6 +239,9 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [agences, setAgences]     = useState<Agence[]>([]);
   const [selectedAgencyKyb, setSelectedAgencyKyb] = useState<Agence | null>(null);
+  const [capModalAgency, setCapModalAgency] = useState<Agence | null>(null);
+  const [capInput, setCapInput] = useState('50');
+  const [capSaving, setCapSaving] = useState(false);
   const [agencyFilterMode, setAgencyFilterMode] = useState<'all' | 'operational' | 'onboarding' | 'suspended'>('all');
   const [vendeurs, setVendeurs]   = useState<Vendeur[]>([]);
   const [colis, setColis]         = useState<ColisAdmin[]>([]);
@@ -3536,27 +3539,8 @@ export default function AdminDashboard() {
                   {adminUser?.role === 'superadmin' && (
                   <button
                     onClick={() => requirePin(`Modifier le plafond de commission de ${a.name}`, async () => {
-                      const currentCap = a.commissionCapUsd ?? 50;
-                      const valStr = prompt(`Plafond de commission pour "${a.name}" (en USD) :\nDette actuelle : ${(a.commissionDebtUsd ?? 0).toFixed(2)} $`, String(currentCap));
-                      if (!valStr) return;
-                      const nextCap = parseFloat(valStr.trim());
-                      if (Number.isNaN(nextCap) || nextCap < 1) {
-                        alert('Montant invalide (minimum 1 $).');
-                        return;
-                      }
-                      const res = await fetch('/api/admin/agencies/commission-cap', {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ agencyId: a.id, commissionCapUsd: nextCap }),
-                      });
-                      const json = await res.json().catch(() => ({}));
-                      if (res.ok && json.success) {
-                        setAgences(prev => prev.map(ag => ag.id === a.id ? { ...ag, commissionCapUsd: nextCap } : ag));
-                        setToast(`Plafond de ${a.name} fixé à ${nextCap} $`);
-                        setTimeout(() => setToast(null), 3500);
-                      } else {
-                        alert(json.error || 'Erreur lors de la mise à jour du plafond.');
-                      }
+                      setCapInput(String(a.commissionCapUsd ?? 50));
+                      setCapModalAgency(a);
                     })}
                     title="Modifier le plafond de dette commission de cette agence"
                     style={{
@@ -5181,6 +5165,113 @@ export default function AdminDashboard() {
                 }}
               >
                 {savingCommission ? 'Enregistrement...' : 'Enregistrer la commission'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Plafond Commission Agence */}
+      {capModalAgency && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 9999,
+          background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem',
+        }}>
+          <div style={{
+            width: '100%', maxWidth: '420px', background: '#0b101b',
+            border: '1px solid rgba(249,115,22,0.3)', borderRadius: '20px',
+            padding: '1.5rem', color: '#f8fafc', boxShadow: '0 24px 50px rgba(0,0,0,0.7)',
+          }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: '1.05rem', fontWeight: 800 }}>
+              Plafond de commission
+            </h3>
+            <p style={{ margin: '0 0 1rem', fontSize: '0.8rem', color: '#94a3b8' }}>
+              Agence : <strong style={{ color: '#fff' }}>{capModalAgency.name}</strong> • Dette actuelle : <strong style={{ color: '#fb923c' }}>${(capModalAgency.commissionDebtUsd ?? 0).toFixed(2)}</strong>
+            </p>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', marginBottom: '0.85rem' }}>
+              {[50, 100, 250, 500].map((preset) => (
+                <button
+                  type="button"
+                  key={preset}
+                  onClick={() => setCapInput(String(preset))}
+                  style={{
+                    padding: '8px 4px', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800,
+                    background: Number(capInput) === preset ? '#f97316' : 'rgba(255,255,255,0.06)',
+                    border: '1px solid rgba(255,255,255,0.1)', color: '#fff',
+                  }}
+                >
+                  ${preset}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ position: 'relative', marginBottom: '1.15rem' }}>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={capInput}
+                onChange={(e) => setCapInput(e.target.value)}
+                style={{
+                  width: '100%', padding: '0.75rem 3rem 0.75rem 1rem', borderRadius: '10px',
+                  background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.14)',
+                  color: '#fff', fontSize: '1.1rem', fontWeight: 800, boxSizing: 'border-box', outline: 'none',
+                }}
+              />
+              <span style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', fontWeight: 800, fontSize: '0.85rem' }}>
+                USD
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setCapModalAgency(null)}
+                style={{
+                  padding: '0.6rem 1rem', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.12)',
+                  background: 'transparent', color: '#cbd5e1', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer',
+                }}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={capSaving}
+                onClick={async () => {
+                  const nextCap = parseFloat(capInput.trim());
+                  if (Number.isNaN(nextCap) || nextCap < 1) {
+                    setToast('Montant invalide (minimum 1 $).');
+                    return;
+                  }
+                  setCapSaving(true);
+                  try {
+                    const res = await fetch('/api/admin/agencies/commission-cap', {
+                      method: 'PATCH',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ agencyId: capModalAgency.id, commissionCapUsd: nextCap }),
+                    });
+                    const json = await res.json().catch(() => ({}));
+                    if (res.ok && json.success) {
+                      setAgences(prev => prev.map(ag => ag.id === capModalAgency.id ? { ...ag, commissionCapUsd: nextCap } : ag));
+                      setToast(`Plafond de ${capModalAgency.name} fixé à ${nextCap} $`);
+                      setCapModalAgency(null);
+                      setTimeout(() => setToast(null), 3500);
+                    } else {
+                      setToast(json.error || 'Erreur lors de la mise à jour.');
+                    }
+                  } finally {
+                    setCapSaving(false);
+                  }
+                }}
+                style={{
+                  padding: '0.6rem 1.15rem', borderRadius: '10px', border: 'none',
+                  background: '#f97316', color: '#fff', fontSize: '0.82rem', fontWeight: 800,
+                  cursor: capSaving ? 'wait' : 'pointer',
+                }}
+              >
+                {capSaving ? 'Enregistrement...' : 'Enregistrer'}
               </button>
             </div>
           </div>
