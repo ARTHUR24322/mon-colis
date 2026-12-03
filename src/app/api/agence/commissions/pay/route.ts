@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session-server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
+import { createSasPayCheckoutSession, isSasPayConfigured } from '@/lib/saspay';
 import { DEFAULT_COMMISSION_CAP_USD, isAgencyCommissionCapReached } from '@/lib/agencyCommissionCap';
 import { reportPaymentErrorToAdmin, USER_FRIENDLY_PAYMENT_ERROR } from '@/lib/paymentErrorLogger';
 
@@ -106,7 +107,42 @@ export async function POST(request: NextRequest) {
     }
 
     let paymentUrl: string | null = null;
-    if (isCinetPayConfigured()) {
+    if (isSasPayConfigured()) {
+      const appOrigin = process.env.APP_URL || request.nextUrl.origin;
+      const sp = await createSasPayCheckoutSession({
+        referenceCode,
+        amount: requestedAmount,
+        currency: 'USD',
+        description: `Reglement commission Mon Colis (${referenceCode})`,
+        customerEmail: session.email || 'agence@moncolis.cd',
+        customerName: session.name || 'Agence',
+        successUrl: `${appOrigin}/agence/versements?commRef=${referenceCode}`,
+        cancelUrl: `${appOrigin}/agence/versements?commRef=${referenceCode}&status=failed`,
+      });
+
+      if (sp.ok && sp.checkoutUrl) {
+        paymentUrl = sp.checkoutUrl;
+        await supabaseAdmin
+          .from('agency_commission_payments')
+          .update({
+            aggregator_name: 'saspay',
+            aggregator_ref: sp.sessionId || null,
+            payment_token: sp.slug || null,
+            payment_url: sp.checkoutUrl,
+          })
+          .eq('id', inserted.id);
+      } else {
+        await reportPaymentErrorToAdmin({
+          context: 'Commission Agence (SasPay)',
+          errorMessage: sp.message || 'Impossible de générer le lien SasPay.',
+          actorName: session.name || agencyId,
+          amount: requestedAmount,
+          currency: 'USD',
+          referenceCode,
+        });
+        return NextResponse.json({ error: USER_FRIENDLY_PAYMENT_ERROR }, { status: 502 });
+      }
+    } else if (isCinetPayConfigured()) {
       const appOrigin = process.env.APP_URL || request.nextUrl.origin;
       const cp = await createCinetPayPayment({
         merchantTransactionId: referenceCode,

@@ -9,6 +9,7 @@ import { getSession } from '@/lib/session-server';
 import { supabaseAdmin as supabase } from '@/utils/supabase/admin';
 import { fulfillmentService } from '@/lib/fulfillment-service';
 import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
+import { createSasPayCheckoutSession, isSasPayConfigured } from '@/lib/saspay';
 import { reportPaymentErrorToAdmin, USER_FRIENDLY_PAYMENT_ERROR } from '@/lib/paymentErrorLogger';
 
 export async function GET(req: NextRequest) {
@@ -125,9 +126,81 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
 
-    // Initier le paiement CinetPay si configuré
+    // Initier le paiement (SasPay en priorité, sinon CinetPay)
     let paymentUrl: string | null = null;
-    if (isCinetPayConfigured()) {
+    if (isSasPayConfigured()) {
+      try {
+        const subId = (result as { subscription?: { id?: string }; subscription_id?: string }).subscription?.id
+          || (result as { subscription_id?: string }).subscription_id;
+        const { data: space } = await supabase
+          .from('agency_storage_spaces')
+          .select('agency_id, monthly_price_usd, title')
+          .eq('id', storageSpaceId)
+          .maybeSingle();
+
+        const { data: sys } = await supabase
+          .from('system_settings')
+          .select('exchange_rate')
+          .eq('id', 'global')
+          .maybeSingle();
+
+        const rate = Number(sys?.exchange_rate ?? 2400);
+        const totalUsd = Number(space?.monthly_price_usd ?? 10) * (parseInt(slotsCount, 10) || 1) * (parseInt(months, 10) || 1);
+        const refCode = `WH-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+        const appOrigin = process.env.APP_URL || req.nextUrl.origin;
+
+        const sp = await createSasPayCheckoutSession({
+          referenceCode: refCode,
+          amount: totalUsd,
+          currency: 'USD',
+          description: `Location entrepot ${space?.title || ''} (${refCode})`,
+          customerEmail: session.email || 'vendeur@moncolis.cd',
+          customerName: session.name || 'Vendeur',
+          customerPhone: typeof phoneNumber === 'string' ? phoneNumber.trim() : undefined,
+          successUrl: `${appOrigin}/dashboard/vendeur?warehouseRef=${refCode}`,
+          cancelUrl: `${appOrigin}/dashboard/vendeur?warehouseRef=${refCode}&status=failed`,
+          metadata: { subscription_id: subId || '' },
+        });
+
+        if (sp.ok && sp.checkoutUrl) {
+          paymentUrl = sp.checkoutUrl;
+          await supabase.from('transactions').insert({
+            type: 'PREPAYMENT',
+            status: 'PENDING',
+            amount_usd: totalUsd,
+            amount_fc: Math.round(totalUsd * rate),
+            exchange_rate: rate,
+            from_type: 'vendor',
+            from_id: vendorId,
+            to_type: 'agency',
+            to_id: space?.agency_id || null,
+            aggregator_name: 'saspay',
+            aggregator_ref: sp.sessionId || refCode,
+            payment_token: sp.slug || null,
+            payment_url: sp.checkoutUrl,
+            notes: `WH_SUB:${subId || ''}|REF:${refCode}`,
+          });
+        } else {
+          await reportPaymentErrorToAdmin({
+            context: 'Entrepôt Vendeur (SasPay)',
+            errorMessage: sp.message || 'Impossible de générer le lien SasPay.',
+            actorName: session.name || vendorId,
+            amount: totalUsd,
+            currency: 'USD',
+            referenceCode: refCode,
+          });
+          return NextResponse.json({ error: USER_FRIENDLY_PAYMENT_ERROR }, { status: 502 });
+        }
+      } catch (spErr) {
+        const msg = spErr instanceof Error ? spErr.message : 'Erreur SasPay entrepôt';
+        await reportPaymentErrorToAdmin({
+          context: 'Entrepôt Vendeur (SasPay)',
+          errorMessage: msg,
+          actorName: session.name || vendorId,
+        });
+        return NextResponse.json({ error: USER_FRIENDLY_PAYMENT_ERROR }, { status: 502 });
+      }
+    } else if (isCinetPayConfigured()) {
       try {
         const subId = (result as { subscription?: { id?: string }; subscription_id?: string }).subscription?.id
           || (result as { subscription_id?: string }).subscription_id;

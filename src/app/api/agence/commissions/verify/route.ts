@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session-server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getCinetPayPaymentStatus, isCinetPayConfigured } from '@/lib/cinetpay';
+import { getSasPayCheckoutStatus, isSasPayConfigured } from '@/lib/saspay';
 import { completeAgencyCommissionPayment } from '@/lib/agencyCommissionCap';
 
 export async function POST(request: NextRequest) {
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
 
     const { data: pay } = await supabaseAdmin
       .from('agency_commission_payments')
-      .select('id, status, aggregator_ref, payment_token, amount_usd')
+      .select('id, status, aggregator_name, aggregator_ref, payment_token, amount_usd')
       .eq('reference_code', referenceCode)
       .eq('agency_id', agencyId)
       .maybeSingle();
@@ -34,6 +35,27 @@ export async function POST(request: NextRequest) {
 
     if (pay.status === 'COMPLETED') {
       return NextResponse.json({ success: true, status: 'COMPLETED', message: 'Commission déjà réglée.' });
+    }
+
+    if (pay.aggregator_name === 'saspay' && isSasPayConfigured() && pay.aggregator_ref) {
+      const spRes = await getSasPayCheckoutStatus(pay.aggregator_ref);
+      if (spRes.ok && spRes.status === 'SUCCESS') {
+        const settled = await completeAgencyCommissionPayment({
+          paymentId: pay.id,
+          actorName: `SasPay Verify (${session.name || 'Agence'})`,
+        });
+        return NextResponse.json({
+          success: true,
+          status: 'COMPLETED',
+          newDebt: settled.newDebt,
+          message: `Commission de ${pay.amount_usd} $ réglée ! Votre agence est débloquée.`,
+        });
+      }
+      return NextResponse.json({
+        success: false,
+        status: spRes.status,
+        message: spRes.status === 'FAILED' ? 'Paiement échoué.' : 'Paiement en attente.',
+      });
     }
 
     if (!isCinetPayConfigured()) {

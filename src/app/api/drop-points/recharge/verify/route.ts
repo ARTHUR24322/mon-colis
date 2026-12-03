@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session-server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getCinetPayPaymentStatus, isCinetPayConfigured } from '@/lib/cinetpay';
+import { getSasPayCheckoutStatus, isSasPayConfigured } from '@/lib/saspay';
 import { completeDropPointRecharge } from '@/lib/dropPointRechargeSettlement';
 
 export async function POST(request: NextRequest) {
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
 
     const { data: rch } = await supabaseAdmin
       .from('drop_point_recharges')
-      .select('id, drop_point_id, status, aggregator_ref, payment_token, credits_granted')
+      .select('id, drop_point_id, status, aggregator_name, aggregator_ref, payment_token, credits_granted')
       .eq('reference_code', referenceCode)
       .eq('drop_point_id', session.dropPointId)
       .maybeSingle();
@@ -38,6 +39,32 @@ export async function POST(request: NextRequest) {
         status: 'COMPLETED',
         message: 'Recharge déjà confirmée et créditée.',
       });
+    }
+
+    const isSasPay = rch.aggregator_name === 'saspay';
+    if (isSasPay && isSasPayConfigured() && rch.aggregator_ref) {
+      const spStatus = await getSasPayCheckoutStatus(rch.aggregator_ref);
+      if (spStatus.ok && spStatus.status === 'SUCCESS') {
+        const settled = await completeDropPointRecharge({
+          rechargeId: rch.id,
+          actorName: `SasPay Verify (${session.name || 'Agent'})`,
+        });
+        return NextResponse.json({
+          success: true,
+          status: 'COMPLETED',
+          newCredits: settled.newCredits,
+          message: `Paiement confirmé ! +${rch.credits_granted} crédits ajoutés.`,
+        });
+      }
+      if (spStatus.status === 'FAILED') {
+        await supabaseAdmin
+          .from('drop_point_recharges')
+          .update({ status: 'FAILED', rejection_reason: `SasPay: ${spStatus.rawStatus || 'FAILED'}` })
+          .eq('id', rch.id)
+          .eq('status', 'PENDING');
+        return NextResponse.json({ success: false, status: 'FAILED', message: 'Le paiement a échoué ou été annulé.' });
+      }
+      return NextResponse.json({ success: false, status: 'PENDING', message: 'Paiement encore en attente de confirmation.' });
     }
 
     if (!isCinetPayConfigured()) {

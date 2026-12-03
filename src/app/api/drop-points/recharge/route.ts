@@ -11,6 +11,7 @@ import { getSession } from '@/lib/session-server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { rateLimit } from '@/lib/rateLimit';
 import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
+import { createSasPayCheckoutSession, isSasPayConfigured } from '@/lib/saspay';
 import { reportPaymentErrorToAdmin, USER_FRIENDLY_PAYMENT_ERROR } from '@/lib/paymentErrorLogger';
 
 const rechargeSchema = z.object({
@@ -168,9 +169,62 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Erreur lors de la création de la demande.' }, { status: 500 });
     }
 
-    // Initier le paiement CinetPay si configuré
+    // Initier le paiement (SasPay en priorité, sinon CinetPay)
     let paymentUrl: string | null = null;
-    if (isCinetPayConfigured()) {
+    const appOrigin = process.env.APP_URL || request.nextUrl.origin;
+
+    if (isSasPayConfigured()) {
+      try {
+        const spRes = await createSasPayCheckoutSession({
+          referenceCode,
+          amount,
+          currency: currency === 'FC' ? 'CDF' : 'USD',
+          description: `Recharge ${creditsGranted} credits Point Relais (${referenceCode})`,
+          customerEmail: session.email || 'relais@moncolis.cd',
+          customerName: session.name || 'Agent Relais',
+          customerPhone: phoneNumber,
+          successUrl: `${appOrigin}/point-relais?rechargeRef=${referenceCode}`,
+          cancelUrl: `${appOrigin}/point-relais?rechargeRef=${referenceCode}&status=failed`,
+          metadata: { drop_point_id: session.dropPointId, credits: creditsGranted },
+        });
+
+        if (spRes.ok && spRes.checkoutUrl) {
+          paymentUrl = spRes.checkoutUrl;
+          await supabaseAdmin
+            .from('drop_point_recharges')
+            .update({
+              aggregator_name: 'saspay',
+              aggregator_ref: spRes.sessionId || null,
+              payment_token: spRes.slug || null,
+              payment_url: spRes.checkoutUrl,
+            })
+            .eq('id', inserted.id);
+        } else {
+          await supabaseAdmin.from('drop_point_recharges').delete().eq('id', inserted.id);
+          await reportPaymentErrorToAdmin({
+            context: 'Recharge Point Relais (SasPay)',
+            errorMessage: spRes.message || 'Impossible de créer la session SasPay.',
+            actorName: session.name || session.dropPointId,
+            amount,
+            currency,
+            referenceCode,
+          });
+          return NextResponse.json({ error: USER_FRIENDLY_PAYMENT_ERROR }, { status: 502 });
+        }
+      } catch (spErr: unknown) {
+        await supabaseAdmin.from('drop_point_recharges').delete().eq('id', inserted.id);
+        const msg = spErr instanceof Error ? spErr.message : 'Erreur de connexion à SasPay.';
+        await reportPaymentErrorToAdmin({
+          context: 'Recharge Point Relais (SasPay)',
+          errorMessage: msg,
+          actorName: session.name || session.dropPointId,
+          amount,
+          currency,
+          referenceCode,
+        });
+        return NextResponse.json({ error: USER_FRIENDLY_PAYMENT_ERROR }, { status: 502 });
+      }
+    } else if (isCinetPayConfigured()) {
       const allowUsd = process.env.CINETPAY_ALLOW_USD === 'true';
       const cinetCurrency: 'CDF' | 'USD' = currency === 'USD' && allowUsd ? 'USD' : 'CDF';
       const cinetAmount =
@@ -244,7 +298,7 @@ export async function POST(request: NextRequest) {
       recharge: inserted,
       paymentUrl,
       message: paymentUrl
-        ? `Paiement ${referenceCode} prêt. Finalisez sur la page sécurisée CinetPay pour activer vos +${creditsGranted} crédits.`
+        ? `Paiement ${referenceCode} prêt. Finalisez votre paiement pour activer vos +${creditsGranted} crédits.`
         : `Demande ${referenceCode} enregistrée (${creditsGranted} crédits pour ${amount} ${currency}). Le crédit sera activé dès confirmation.`,
     }, { status: 201 });
   } catch (err) {

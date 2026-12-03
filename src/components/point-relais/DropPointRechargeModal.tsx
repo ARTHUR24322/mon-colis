@@ -423,7 +423,7 @@ export default function DropPointRechargeModal({ isOpen, onClose, currentCredits
                       fontWeight: 800, fontSize: '0.8rem', textDecoration: 'none',
                     }}
                   >
-                    Payer maintenant sur CinetPay <ArrowRight size={14} />
+                    Payer maintenant <ArrowRight size={14} />
                   </a>
                 )}
               </div>
