@@ -134,30 +134,38 @@ export default function AdminLoginPage() {
   // -- Step 2: Verify OTP ---------------------------------------------------
   const handleOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
+    setLoading(true);
 
-    const verifyRes = await fetch('/api/auth/admin-otp/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ otp })
-    });
-    const verifyData = await verifyRes.json();
+    try {
+      const verifyRes = await fetch('/api/auth/admin-otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ otp })
+      });
+      const verifyData = await verifyRes.json();
 
-    if (verifyRes.ok && verifyData.success) {
-      createSession();
-      try {
-        await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role: adminRole, email, password }),
-        });
-      } catch (err) {
-        console.warn('Could not set server session cookie:', err);
+      if (verifyRes.ok && verifyData.success) {
+        createSession();
+        try {
+          await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ role: adminRole, email, password }),
+          });
+        } catch (err) {
+          console.warn('Could not set server session cookie:', err);
+        }
+        router.push('/admin-x9k2/dashboard');
+      } else {
+        setError(verifyData.error || 'Code OTP incorrect ou expiré.');
+        setOtp('');
+        setLoading(false);
       }
-      router.push('/admin-x9k2/dashboard');
-    } else {
-      setError(verifyData.error || 'Code OTP incorrect ou expiré.');
-      setOtp('');
+    } catch {
+      setError('Erreur réseau lors de la vérification.');
+      setLoading(false);
     }
   };
 
@@ -364,22 +372,49 @@ export default function AdminLoginPage() {
               />
             </div>
 
+            {loading && (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '6px 0' }}>
+                <style>{`
+                  @keyframes mcShuffleLeft {
+                    0%, 100% { transform: translateX(0) rotate(0deg); z-index: 1; }
+                    50% { transform: translateX(-18px) rotate(-10deg); z-index: 3; }
+                  }
+                  @keyframes mcShuffleRight {
+                    0%, 100% { transform: translateX(0) rotate(0deg); z-index: 2; }
+                    50% { transform: translateX(18px) rotate(10deg); z-index: 1; }
+                  }
+                  @keyframes mcShuffleCenter {
+                    0%, 100% { transform: scale(1); z-index: 3; }
+                    50% { transform: scale(1.08); z-index: 2; }
+                  }
+                `}</style>
+                <div style={{ position: 'relative', width: '64px', height: '38px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ position: 'absolute', width: '24px', height: '32px', borderRadius: '6px', background: '#f97316', border: '1px solid rgba(255,255,255,0.4)', animation: 'mcShuffleLeft 0.7s ease-in-out infinite' }} />
+                  <div style={{ position: 'absolute', width: '24px', height: '32px', borderRadius: '6px', background: '#38bdf8', border: '1px solid rgba(255,255,255,0.4)', animation: 'mcShuffleRight 0.7s ease-in-out infinite' }} />
+                  <div style={{ position: 'absolute', width: '24px', height: '32px', borderRadius: '6px', background: '#22c55e', border: '1px solid rgba(255,255,255,0.5)', animation: 'mcShuffleCenter 0.7s ease-in-out infinite' }} />
+                </div>
+                <span style={{ fontSize: '0.76rem', color: '#fb923c', fontWeight: 700 }}>
+                  Vérification sécurisée en cours...
+                </span>
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={otp.length !== 6}
+              disabled={loading || otp.length !== 6}
               style={{
                 width: '100%', padding: '0.85rem',
                 borderRadius: '9999px', border: 'none',
-                background: otp.length === 6 ? 'linear-gradient(135deg, #f97316, #c2410c)' : 'rgba(255,255,255,0.06)',
+                background: loading ? 'rgba(249,115,22,0.4)' : otp.length === 6 ? 'linear-gradient(135deg, #f97316, #c2410c)' : 'rgba(255,255,255,0.06)',
                 color: otp.length === 6 ? 'white' : 'rgba(255,255,255,0.3)',
                 fontWeight: '700', fontSize: '0.95rem',
-                cursor: otp.length === 6 ? 'pointer' : 'not-allowed',
+                cursor: loading ? 'wait' : otp.length === 6 ? 'pointer' : 'not-allowed',
                 fontFamily: 'inherit',
                 transition: 'all 0.25s',
-                boxShadow: otp.length === 6 ? '0 4px 20px rgba(249,115,22,0.35)' : 'none',
+                boxShadow: otp.length === 6 && !loading ? '0 4px 20px rgba(249,115,22,0.35)' : 'none',
               }}
             >
-              Acceder au panneau
+              {loading ? 'Vérification...' : 'Acceder au panneau'}
             </button>
 
             <button
