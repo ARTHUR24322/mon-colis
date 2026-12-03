@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import crypto from 'crypto';
 import { createAdminSessionCookie, clearAdminOtpMeta, getAdminOtpMeta } from '@/lib/adminSession';
 import { rateLimit } from '@/lib/rateLimit';
+import { notifySuperAdminLogin } from '@/lib/adminTelegramAudit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -51,6 +52,9 @@ export async function POST(request: NextRequest) {
 
     // Créer le cookie de session admin sécurisé (httpOnly, signé HMAC)
     await createAdminSessionCookie(meta.role, meta.email);
+
+    const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || undefined;
+    await notifySuperAdminLogin({ email: meta.email, role: meta.role, ip: clientIp });
 
     return NextResponse.json({ success: true, role: meta.role });
   } catch (error) {
