@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import AgencyShell from '@/components/agency/AgencyShell';
 import { useAuth } from '@/lib/use-auth';
 import {
-  Building2, Clock, Lock, Save, CheckCircle2,
+  Building2, Clock, Lock, Save, CheckCircle2, Bell,
   Plus, Trash2, DollarSign, Truck, MapPin, RefreshCw, ChevronDown
 } from 'lucide-react';
 import { hasAgencyPermission, normalizeAgencyRole } from '@/lib/agencyPermissions';
@@ -255,6 +255,16 @@ export default function AgencyParametresPage() {
     gap: '18px',
   };
 
+  const [activeSection, setActiveSection] = useState<'tarifs' | 'profil' | 'horaires' | 'securite' | 'telegram' | null>(null);
+
+  const settingsMenu = [
+    { id: 'tarifs' as const, icon: <DollarSign size={20} color="#f97316" />, title: 'Grille Tarifaire de Livraison', desc: 'Tarifs par commune, prix/km, prix/kg et taux de change FC.' },
+    { id: 'profil' as const, icon: <Building2 size={20} color="#38bdf8" />, title: 'Profil & Coordonnées Agence', desc: 'Nom commercial, adresse, téléphone et informations publiques.' },
+    { id: 'horaires' as const, icon: <Clock size={20} color="#22c55e" />, title: "Horaires d'Ouverture & Exploitation", desc: "Jours d'ouverture, heures de service et règles de prise en charge." },
+    { id: 'securite' as const, icon: <Lock size={20} color="#a855f7" />, title: 'Sécurité du Compte & Mot de Passe', desc: 'Modifier votre mot de passe et sécuriser votre accès.' },
+    { id: 'telegram' as const, icon: <Bell size={20} color="#eab308" />, title: 'Notifications Telegram', desc: 'Recevoir les alertes colis et versements sur Telegram.' },
+  ];
+
   const sectionTitle = (icon: React.ReactNode, text: string) => (
     <h3 style={{ fontSize: '1.05rem', fontWeight: '800', margin: 0, color: 'var(--ag-text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
       {icon}
@@ -267,16 +277,79 @@ export default function AgencyParametresPage() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', maxWidth: '900px' }}>
 
         {/* Titre */}
-        <div>
-          <h1 style={{ fontSize: '1.6rem', fontWeight: '800', margin: '0 0 4px', color: 'var(--ag-text-primary)' }}>
-            Paramètres &amp; Configuration de l&apos;Agence
-          </h1>
-          <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--ag-text-secondary)' }}>
-            Tarification par commune, horaires d&apos;ouverture, règles de sécurité et gestion du compte.
-          </p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <h1 style={{ fontSize: '1.6rem', fontWeight: '800', margin: '0 0 4px', color: 'var(--ag-text-primary)' }}>
+              Paramètres &amp; Configuration de l&apos;Agence
+            </h1>
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--ag-text-secondary)' }}>
+              {activeSection ? 'Modifiez les réglages ci-dessous puis enregistrez.' : 'Choisissez une catégorie pour afficher ses fonctionnalités.'}
+            </p>
+          </div>
+          {activeSection && (
+            <button
+              type="button"
+              onClick={() => setActiveSection(null)}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '10px',
+                border: '1px solid var(--ag-border)',
+                background: 'var(--ag-surface)',
+                color: 'var(--ag-text-primary)',
+                fontSize: '0.82rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+              }}
+            >
+              ← Retour aux paramètres
+            </button>
+          )}
         </div>
 
+        {/* Liste des options (vue d'entrée) */}
+        {!activeSection && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {settingsMenu.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveSection(item.id)}
+                style={{
+                  ...cardStyle,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '18px 20px',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  width: '100%',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                  <div style={{
+                    width: '42px', height: '42px', borderRadius: '12px',
+                    background: 'var(--ag-surface-hover)', border: '1px solid var(--ag-border)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                  }}>
+                    {item.icon}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.98rem', fontWeight: '800', color: 'var(--ag-text-primary)' }}>
+                      {item.title}
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--ag-text-secondary)', marginTop: '2px' }}>
+                      {item.desc}
+                    </div>
+                  </div>
+                </div>
+                <span style={{ fontSize: '1.1rem', color: 'var(--ag-text-muted)', fontWeight: '800' }}>→</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* ── Section 1 : Tarification par commune ── */}
+        {activeSection === 'tarifs' && (
         <form onSubmit={handleSavePricing} style={cardStyle}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
             {sectionTitle(<DollarSign size={18} color="var(--ag-brand)" />, 'Grille Tarifaire de Livraison')}
@@ -563,8 +636,10 @@ export default function AgencyParametresPage() {
             </div>
           )}
         </form>
+        )}
 
         {/* ── Section 2 : Profil Agence ── */}
+        {activeSection === 'profil' && (
         <div style={{ ...cardStyle, gap: '14px' }}>
           {sectionTitle(<Building2 size={18} color="var(--ag-brand)" />, 'Profil & Coordonnées Agence')}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
@@ -590,8 +665,10 @@ export default function AgencyParametresPage() {
             </div>
           </div>
         </div>
+        )}
 
         {/* ── Section 3 : Horaires & Exploitation ── */}
+        {activeSection === 'horaires' && (
         <form onSubmit={handleSaveSettings} style={cardStyle}>
           {sectionTitle(<Clock size={18} color="var(--ag-brand)" />, "Horaires d'Ouverture & Règles d'Exploitation")}
 
@@ -672,8 +749,10 @@ export default function AgencyParametresPage() {
             </div>
           )}
         </form>
+        )}
 
         {/* ── Section 4 : Sécurité du compte ── */}
+        {activeSection === 'securite' && (
         <form onSubmit={handleChangePassword} style={cardStyle}>
           {sectionTitle(<Lock size={18} color="var(--ag-brand)" />, 'Sécurité du Compte & Mot de Passe')}
 
@@ -727,11 +806,14 @@ export default function AgencyParametresPage() {
             </button>
           </div>
         </form>
+        )}
 
         {/* ── Section 5 : Notifications Telegram (Par Utilisateur Agence) ── */}
+        {activeSection === 'telegram' && (
         <div style={{ marginTop: '0.5rem' }}>
           <TelegramNotificationSettings />
         </div>
+        )}
       </div>
 
       {/* Toast */}
