@@ -46,6 +46,8 @@ interface Agence {
   managerName?: string;
   coverageZones?: string[];
   fleetSize?: number;
+  commissionDebtUsd?: number;
+  commissionCapUsd?: number;
   onboardingCompleted?: boolean;
   onboardingStep?: number;
   onboardingCompletedAt?: string | null;
@@ -3531,6 +3533,42 @@ export default function AdminDashboard() {
 
                 {/* Actions */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0, flexWrap: 'wrap' }}>
+                  <button
+                    onClick={async () => {
+                      const currentCap = a.commissionCapUsd ?? 50;
+                      const valStr = prompt(`Plafond de commission pour "${a.name}" (en USD) :\nDette actuelle : ${(a.commissionDebtUsd ?? 0).toFixed(2)} $`, String(currentCap));
+                      if (!valStr) return;
+                      const nextCap = parseFloat(valStr.trim());
+                      if (Number.isNaN(nextCap) || nextCap < 1) {
+                        alert('Montant invalide (minimum 1 $).');
+                        return;
+                      }
+                      const res = await fetch('/api/admin/agencies/commission-cap', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ agencyId: a.id, commissionCapUsd: nextCap }),
+                      });
+                      const json = await res.json().catch(() => ({}));
+                      if (res.ok && json.success) {
+                        setAgences(prev => prev.map(ag => ag.id === a.id ? { ...ag, commissionCapUsd: nextCap } : ag));
+                        setToast(`Plafond de ${a.name} fixé à ${nextCap} $`);
+                        setTimeout(() => setToast(null), 3500);
+                      } else {
+                        alert(json.error || 'Erreur lors de la mise à jour du plafond.');
+                      }
+                    }}
+                    title="Modifier le plafond de dette commission de cette agence"
+                    style={{
+                      padding: '0.45rem 0.9rem', borderRadius: '9999px',
+                      border: '1px solid rgba(249,115,22,0.35)',
+                      background: 'rgba(249,115,22,0.08)',
+                      color: '#fb923c',
+                      cursor: 'pointer', fontFamily: 'inherit', fontWeight: '700', fontSize: '0.76rem',
+                    }}
+                  >
+                    Plafond : ${a.commissionCapUsd ?? 50} (Dette: ${(a.commissionDebtUsd ?? 0).toFixed(2)})
+                  </button>
+
                   <button
                     onClick={() => setSelectedAgencyKyb(a)}
                     style={{

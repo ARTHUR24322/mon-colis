@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
         billing_type, billing_value, created_at,
         onboarding_completed, onboarding_step, onboarding_data, onboarding_completed_at,
         commercial_name, legal_name, rccm_number, logo_url,
+        commission_debt_usd, commission_cap_usd,
         profile:profiles!id(name, email, phone)
       `);
 
@@ -71,6 +72,8 @@ export async function GET(request: NextRequest) {
             onboardingData: ag.onboarding_data || null,
             logoUrl: ag.logo_url || null,
             rccmNumber: ag.rccm_number || null,
+            commissionDebtUsd: Number(ag.commission_debt_usd ?? 0),
+            commissionCapUsd: Number(ag.commission_cap_usd ?? 50),
           };
         });
 
