@@ -90,9 +90,42 @@ export default function AgenceLoginPage() {
       }
 
       setAttempts(0);
+      if (data.otpRequired) {
+        setMaskedEmail(data.maskedEmail || '');
+        setOtpStep(true);
+        setLoading(false);
+        return;
+      }
       router.push('/agence/dashboard');
     } catch {
       setError('Impossible de joindre le serveur. Vérifiez votre connexion.');
+      setLoading(false);
+    }
+  };
+
+  const [otpStep, setOtpStep] = useState(false);
+  const [maskedEmail, setMaskedEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch('/api/agence/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ otp: otpCode.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Code OTP invalide.');
+        setLoading(false);
+        return;
+      }
+      router.push('/agence/dashboard');
+    } catch {
+      setError('Erreur réseau lors de la vérification.');
       setLoading(false);
     }
   };
@@ -226,6 +259,58 @@ export default function AgenceLoginPage() {
             </div>
           )}
 
+          {otpStep ? (
+            <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{
+                padding: '0.85rem', borderRadius: '10px',
+                background: 'rgba(249,115,22,0.1)', border: '1px solid rgba(249,115,22,0.25)',
+                color: '#fed7aa', fontSize: '0.82rem', lineHeight: 1.5,
+              }}>
+                Un code de vérification à 6 chiffres a été envoyé à <strong>{maskedEmail || 'votre e-mail'}</strong>.
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: '700', color: '#cbd5e1', marginBottom: '0.4rem' }}>
+                  Code OTP (6 chiffres)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  placeholder="000000"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                  style={{
+                    width: '100%', padding: '0.85rem', borderRadius: '10px',
+                    background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)',
+                    color: '#fff', fontSize: '1.35rem', fontWeight: 900, letterSpacing: '8px',
+                    textAlign: 'center', outline: 'none', boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loading || otpCode.length !== 6}
+                style={{
+                  width: '100%', padding: '0.85rem', borderRadius: '12px', border: 'none',
+                  background: loading || otpCode.length !== 6 ? 'rgba(249,115,22,0.4)' : '#f97316',
+                  color: '#fff', fontSize: '0.92rem', fontWeight: 800, cursor: 'pointer',
+                }}
+              >
+                {loading ? 'Vérification...' : 'Vérifier et se connecter'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setOtpStep(false); setOtpCode(''); setError(''); }}
+                style={{
+                  background: 'none', border: 'none', color: '#94a3b8',
+                  fontSize: '0.8rem', cursor: 'pointer', textDecoration: 'underline',
+                }}
+              >
+                ← Retour à la connexion
+              </button>
+            </form>
+          ) : (
           <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
 
             {/* Identifiant : email ou staff_id */}
@@ -354,6 +439,7 @@ export default function AgenceLoginPage() {
               )}
             </button>
           </form>
+          )}
 
           {/* Info sécurité */}
           <div style={{

@@ -6,12 +6,19 @@
  * - Journal de chaque connexion (succès ET échec) dans security_logs
  * - Session courte : 4h au lieu de 7j
  */
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import bcrypt from 'bcryptjs';
-import { createToken } from '@/lib/session-server';
 import { cookies } from 'next/headers';
 import { enqueueNotification } from '@/lib/notification-outbox';
+import { sendEmail } from '@/lib/sendEmail';
+import {
+  AGENCY_OTP_COOKIE,
+  hashOtpCode,
+  maskEmail,
+  signOtpChallenge,
+} from '@/lib/agencyLoginOtp';
 
 // ─── Rate-limit en mémoire (IP → { count, resetAt }) ────────────────────────
 const ipAttempts = new Map<string, { count: number; resetAt: number; lockedUntil?: number }>();
@@ -245,50 +252,66 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Identifiant ou mot de passe incorrect.' }, { status: 401 });
     }
 
-    // 5. Succès — créer le token de session avec sous-rôle (4h)
+    // 5. Succès mot de passe → envoyer OTP par email avant de délivrer la session
     resetRateLimit(ip);
 
-    // Mettre à jour last_login_at si agency_members
-    if (memberData.staff_id !== undefined) {
-      supabaseAdmin.from('agency_members').update({ last_login_at: new Date().toISOString() }).eq('id', memberData.id).then();
-    }
+    const targetEmail = memberData.email || email;
+    const otpCode = String(crypto.randomInt(100000, 999999));
+    const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
 
-    const token = await createToken({
+    const challengeToken = signOtpChallenge({
       userId: memberData.id,
-      role: 'agence',
+      email: targetEmail,
       name: memberData.name,
-      email: memberData.email,
       agencyId: agency.id,
       agencyRole: memberData.role,
+      staffIdPresent: memberData.staff_id !== undefined,
+      otpHash: hashOtpCode(otpCode),
+      expiresAt,
+      attempts: 0,
     });
 
-    // Durée de session à 24h pour les agences
     const cookieStore = await cookies();
-    cookieStore.set('mc_session', token, {
+    cookieStore.set(AGENCY_OTP_COOKIE, challengeToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
-      maxAge: SESSION_DURATION_MS / 1000,
+      maxAge: 10 * 60,
     });
 
-    // 6. Journal de connexion
+    // Envoyer le code OTP par email
+    await sendEmail({
+      to: targetEmail,
+      subject: 'Votre code de connexion Mon Colis Agence',
+      text: `Bonjour ${memberData.name}, votre code de vérification à 6 chiffres est : ${otpCode} (valable 10 minutes).`,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#0b101b;color:#f8fafc;border-radius:12px;">
+          <h2 style="margin:0 0 12px;color:#f97316;">Connexion Espace Agence</h2>
+          <p style="font-size:14px;color:#cbd5e1;">Bonjour <strong>${memberData.name}</strong>,</p>
+          <p style="font-size:14px;color:#cbd5e1;">Voici votre code de vérification à 6 chiffres pour finaliser votre connexion :</p>
+          <div style="margin:20px 0;padding:16px;background:#1e293b;border-radius:10px;text-align:center;font-size:28px;font-weight:900;letter-spacing:6px;color:#ffffff;">
+            ${otpCode}
+          </div>
+          <p style="font-size:12px;color:#94a3b8;">Ce code est valable pendant 10 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p>
+        </div>
+      `,
+    });
+
     await logSecurityEvent({
-      action: 'AGENCY_LOGIN_SUCCESS',
+      action: 'AGENCY_LOGIN_OTP_SENT',
       ip,
-      email,
+      email: targetEmail,
       agencyId: agency.id,
       agencyName: memberData.name,
       success: true,
-      details: `Rôle agence : ${memberData.role}`,
+      details: `OTP envoyé à ${maskEmail(targetEmail)}`,
     });
 
     return NextResponse.json({
       success: true,
-      name: memberData.name,
-      agencyId: agency.id,
-      agencyRole: memberData.role,
-      onboardingCompleted: Boolean((agency as { onboarding_completed?: boolean }).onboarding_completed),
+      otpRequired: true,
+      maskedEmail: maskEmail(targetEmail),
     });
 
   } catch (err) {
