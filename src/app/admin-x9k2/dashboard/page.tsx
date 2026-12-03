@@ -3533,8 +3533,9 @@ export default function AdminDashboard() {
 
                 {/* Actions */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0, flexWrap: 'wrap' }}>
+                  {adminUser?.role === 'superadmin' && (
                   <button
-                    onClick={async () => {
+                    onClick={() => requirePin(`Modifier le plafond de commission de ${a.name}`, async () => {
                       const currentCap = a.commissionCapUsd ?? 50;
                       const valStr = prompt(`Plafond de commission pour "${a.name}" (en USD) :\nDette actuelle : ${(a.commissionDebtUsd ?? 0).toFixed(2)} $`, String(currentCap));
                       if (!valStr) return;
@@ -3556,7 +3557,7 @@ export default function AdminDashboard() {
                       } else {
                         alert(json.error || 'Erreur lors de la mise à jour du plafond.');
                       }
-                    }}
+                    })}
                     title="Modifier le plafond de dette commission de cette agence"
                     style={{
                       padding: '0.45rem 0.9rem', borderRadius: '9999px',
@@ -3568,6 +3569,7 @@ export default function AdminDashboard() {
                   >
                     Plafond : ${a.commissionCapUsd ?? 50} (Dette: ${(a.commissionDebtUsd ?? 0).toFixed(2)})
                   </button>
+                  )}
 
                   <button
                     onClick={() => setSelectedAgencyKyb(a)}
