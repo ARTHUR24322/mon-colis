@@ -11,7 +11,7 @@ import { getSession } from '@/lib/session-server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { rateLimit } from '@/lib/rateLimit';
 import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
-import { createSasPayCheckoutSession, isSasPayConfigured } from '@/lib/saspay';
+import { createSasPayCheckoutSession, createSasPaySoftpay, isSasPayConfigured } from '@/lib/saspay';
 import { reportPaymentErrorToAdmin, USER_FRIENDLY_PAYMENT_ERROR } from '@/lib/paymentErrorLogger';
 
 const rechargeSchema = z.object({
@@ -175,6 +175,37 @@ export async function POST(request: NextRequest) {
 
     if (isSasPayConfigured()) {
       try {
+        // 1. Essayer d'abord Softpay (push direct sur le téléphone sans redirection)
+        const softRes = await createSasPaySoftpay({
+          referenceCode,
+          amount,
+          currency: currency === 'FC' ? 'CDF' : 'USD',
+          network: paymentMethod,
+          description: `Recharge ${creditsGranted} credits Point Relais (${referenceCode})`,
+          customerEmail: session.email || 'relais@moncolis.cd',
+          customerName: session.name || 'Agent Relais',
+          customerPhone: phoneNumber,
+        });
+
+        if (softRes.ok && softRes.paymentId) {
+          await supabaseAdmin
+            .from('drop_point_recharges')
+            .update({
+              aggregator_name: 'saspay',
+              aggregator_ref: softRes.paymentId,
+            })
+            .eq('id', inserted.id);
+
+          return NextResponse.json({
+            success: true,
+            recharge: inserted,
+            paymentUrl: null,
+            directPush: true,
+            message: `Demande envoyée sur votre téléphone (${phoneNumber}). Confirmez avec votre code PIN Mobile Money puis cliquez sur « Vérifier ».`,
+          }, { status: 201 });
+        }
+
+        // 2. Fallback vers Hosted Checkout si Softpay n'est pas actif sur ce réseau
         const spRes = await createSasPayCheckoutSession({
           referenceCode,
           amount,

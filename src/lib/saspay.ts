@@ -159,3 +159,68 @@ export async function getSasPayCheckoutStatus(sessionId: string): Promise<{
   }
   return { ok: true, status: 'PENDING', rawStatus: raw };
 }
+
+const SASPAY_DRC_NETWORKS: Record<string, string> = {
+  mpesa: 'mpesa_cd',
+  airtel_money: 'airtel_cd',
+  orange_money: 'orange_cd',
+};
+
+export interface CreateSasPaySoftpayInput {
+  referenceCode: string;
+  amount: number;
+  currency: 'USD' | 'CDF';
+  network: 'mpesa' | 'airtel_money' | 'orange_money';
+  description: string;
+  customerEmail: string;
+  customerName: string;
+  customerPhone: string;
+}
+
+export async function createSasPaySoftpay(
+  input: CreateSasPaySoftpayInput
+): Promise<{ ok: boolean; paymentId?: string; status?: string; message?: string }> {
+  const nameParts = (input.customerName || 'Client Moncolis').trim().split(/\s+/);
+  const firstName = nameParts[0] || 'Client';
+  const lastName = nameParts.slice(1).join(' ') || 'Moncolis';
+
+  const { httpStatus, data } = await saspayRequest<{
+    success?: boolean;
+    data?: { id?: string; status?: string };
+    message?: string;
+    error?: unknown;
+  }>(
+    'POST',
+    '/payments/softpay/',
+    {
+      amount: input.currency === 'CDF' ? String(Math.round(input.amount)) : input.amount.toFixed(2),
+      currency: input.currency,
+      country: 'CD',
+      network: SASPAY_DRC_NETWORKS[input.network] || 'mpesa_cd',
+      description: input.description.slice(0, 120),
+      customer: {
+        email: input.customerEmail || 'client@moncolis.cd',
+        first_name: firstName,
+        last_name: lastName,
+        phone: input.customerPhone,
+      },
+      metadata: {
+        reference_code: input.referenceCode,
+      },
+    },
+    `${input.referenceCode}-${crypto.randomUUID()}`
+  );
+
+  if (!data?.success || httpStatus >= 400) {
+    return {
+      ok: false,
+      message: data?.message || (data?.error ? JSON.stringify(data.error) : `Erreur Softpay (${httpStatus})`),
+    };
+  }
+
+  return {
+    ok: true,
+    paymentId: data.data?.id,
+    status: data.data?.status || 'PENDING',
+  };
+}

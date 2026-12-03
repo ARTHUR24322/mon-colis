@@ -9,7 +9,7 @@ import { getSession } from '@/lib/session-server';
 import { supabaseAdmin as supabase } from '@/utils/supabase/admin';
 import { fulfillmentService } from '@/lib/fulfillment-service';
 import { createCinetPayPayment, isCinetPayConfigured } from '@/lib/cinetpay';
-import { createSasPayCheckoutSession, isSasPayConfigured } from '@/lib/saspay';
+import { createSasPayCheckoutSession, createSasPaySoftpay, isSasPayConfigured } from '@/lib/saspay';
 import { reportPaymentErrorToAdmin, USER_FRIENDLY_PAYMENT_ERROR } from '@/lib/paymentErrorLogger';
 
 export async function GET(req: NextRequest) {
@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
     }
 
     const vendorId = session.role === 'vendeur' ? session.userId : (body.vendorId || session.userId);
-    const { storageSpaceId, slotsCount = 1, months = 1, notes, phoneNumber } = body;
+    const { storageSpaceId, slotsCount = 1, months = 1, notes, phoneNumber, paymentMethod } = body;
 
     if (!storageSpaceId) {
       return NextResponse.json({ error: 'Identifiant de l’espace requis.' }, { status: 400 });
@@ -149,6 +149,46 @@ export async function POST(req: NextRequest) {
         const refCode = `WH-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
         const appOrigin = process.env.APP_URL || req.nextUrl.origin;
 
+        const phoneStr = typeof phoneNumber === 'string' ? phoneNumber.trim() : '';
+        const net = (['mpesa', 'airtel_money', 'orange_money'].includes(paymentMethod) ? paymentMethod : 'mpesa') as 'mpesa' | 'airtel_money' | 'orange_money';
+
+        // 1. Essayer Softpay (push direct sur téléphone sans redirection)
+        if (phoneStr.length >= 8) {
+          const soft = await createSasPaySoftpay({
+            referenceCode: refCode,
+            amount: totalUsd,
+            currency: 'USD',
+            network: net,
+            description: `Location entrepot ${space?.title || ''} (${refCode})`,
+            customerEmail: session.email || 'vendeur@moncolis.cd',
+            customerName: session.name || 'Vendeur',
+            customerPhone: phoneStr,
+          });
+          if (soft.ok && soft.paymentId) {
+            await supabase.from('transactions').insert({
+              type: 'PREPAYMENT',
+              status: 'PENDING',
+              amount_usd: totalUsd,
+              amount_fc: Math.round(totalUsd * rate),
+              exchange_rate: rate,
+              from_type: 'vendor',
+              from_id: vendorId,
+              to_type: 'agency',
+              to_id: space?.agency_id || null,
+              aggregator_name: 'saspay',
+              aggregator_ref: soft.paymentId,
+              notes: `WH_SUB:${subId || ''}|REF:${refCode}`,
+            });
+            return NextResponse.json({
+              ...result,
+              paymentUrl: null,
+              directPush: true,
+              message: `Demande envoyée sur votre téléphone (${phoneStr}). Confirmez avec votre code PIN Mobile Money.`,
+            });
+          }
+        }
+
+        // 2. Fallback Hosted Checkout
         const sp = await createSasPayCheckoutSession({
           referenceCode: refCode,
           amount: totalUsd,
